@@ -4,13 +4,15 @@ declare(strict_types=1);
 function db_connect(string $user, string $password): PDO
 {
     $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', config('DB_HOST'), (int) config('DB_PORT', '3306'), config('DB_NAME'));
+    $init = "SET time_zone = '+00:00', sql_mode = 'STRICT_ALL_TABLES,ONLY_FULL_GROUP_BY,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'";
+    $mysqlOptions = class_exists(\Pdo\Mysql::class)
+        ? [\Pdo\Mysql::ATTR_MULTI_STATEMENTS => false, \Pdo\Mysql::ATTR_INIT_COMMAND => $init]
+        : [PDO::MYSQL_ATTR_MULTI_STATEMENTS => false, PDO::MYSQL_ATTR_INIT_COMMAND => $init];
     return new PDO($dsn, $user, $password, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
-        PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
-        PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '+00:00', sql_mode = 'STRICT_ALL_TABLES,ONLY_FULL_GROUP_BY,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'",
-    ]);
+    ] + $mysqlOptions);
 }
 
 function db(): PDO
