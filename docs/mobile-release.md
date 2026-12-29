@@ -1,6 +1,6 @@
 # Android app: building and releasing
 
-Needs Flutter 3.50 or newer, JDK 17 and the Android SDK. Android 7 or newer is supported.
+Needs Flutter 3.50 or newer, JDK 17 or newer, the Android SDK (platform 36) and about 4 GB of free memory. Android 7 or newer is supported.
 
 ## Server address
 

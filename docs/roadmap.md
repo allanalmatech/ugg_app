@@ -10,7 +10,7 @@ Source: `SPECIFICATION.md`, Sections 14 to 18. "Built" means tested end to end a
 | 3. Documents and text reading | Built | Samples of handwritten minutes |
 | 4. Financial register | Built | |
 | 5. Accounts and reconciliation | Built | Chart of accounts and verified balances |
-| 6. Android app | Built; not yet tried on a real phone | |
+| 6. Android app | Built; test and release files compile and sign. Not yet tried on a real phone | A test phone and the server address |
 | 7. Reports and import | Built | Real records and executive sign-off of the import |
 | 8. Production readiness | Backup, restore, clean install and guides done | Server, domain, release signing key, pilot |
 
