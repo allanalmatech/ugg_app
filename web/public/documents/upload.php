@@ -30,6 +30,6 @@ if ($error) {
 <section class="card"><form method="post" enctype="multipart/form-data">
   <?= csrf_field() ?><input type="hidden" name="idempotency_key" value="<?= e(bin2hex(random_bytes(16))) ?>">
   <div class="field"><label for="files">File, or several photographs of one document in page order</label><p class="hint">PDF, DOCX, JPG, PNG, WEBP or TXT. At most 20 MB each and 100 MB together.</p><input id="files" type="file" name="files[]" multiple required accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,.txt"></div>
-  <?php if ($document): ?><p>The earlier version is kept.</p><?php else: render_fields($actor, document_fields(), $values, $errors); endif ?>
+  <?php if ($document): ?><p>The earlier version is kept.</p><?php else: render_fields($actor, document_fields($actor), $values, $errors); endif ?>
   <button class="button">Upload</button></form></section>
 <?php page_end($actor, 'documents');

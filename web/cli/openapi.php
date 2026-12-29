@@ -35,7 +35,7 @@ $schemas = &$spec['components']['schemas'];
 $schemas['Reference'] = ['type' => ['object', 'null'], 'properties' => ['id' => ['type' => ['string', 'null']], 'label' => ['type' => 'string']]];
 $schemas['Decision'] = ['type' => 'object', 'required' => ['action', 'row_version'], 'properties' => ['action' => ['enum' => ['submit', 'withdraw', 'approve', 'reject', 'publish', 'unpublish']], 'row_version' => ['type' => 'integer'], 'reason' => ['type' => 'string', 'maxLength' => 500, 'description' => 'Needed to reject']]];
 $schemas['ReversalRequest'] = ['type' => 'object', 'required' => ['reversal_date', 'reason'], 'properties' => ['reversal_date' => ['type' => 'string', 'format' => 'date'], 'reason' => ['type' => 'string', 'maxLength' => 500]]];
-$schemas['DocumentUpload'] = array_merge_recursive($object(document_fields(), true), ['properties' => ['idempotency_key' => ['type' => 'string'], 'files[]' => ['type' => 'array', 'items' => ['type' => 'string', 'contentMediaType' => 'application/octet-stream']]], 'required' => ['title', 'category', 'visibility', 'files[]']]);
+$schemas['DocumentUpload'] = array_merge_recursive($object(document_fields(['permissions' => ['finance.view', 'governance.publish']]), true), ['properties' => ['idempotency_key' => ['type' => 'string'], 'files[]' => ['type' => 'array', 'items' => ['type' => 'string', 'contentMediaType' => 'application/octet-stream']]], 'required' => ['title', 'category', 'visibility', 'files[]']]);
 foreach (API_RESOURCES as $type) {
     $def = record_type($type);
     $in = $object($def['fields'], true);

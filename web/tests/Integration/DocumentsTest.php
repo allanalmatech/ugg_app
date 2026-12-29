@@ -84,7 +84,7 @@ final class DocumentsTest extends DatabaseTestCase
 
     public function testWhoSeesWhichDocument(): void
     {
-        ['s' => $s, 't' => $t] = $this->officers();
+        ['s' => $s, 't' => $t, 'c' => $c] = $this->officers();
         [$a, $b] = $this->members(2);
         foreach ([['one', $a], ['two', $b]] as [$login, $m]) {
             $p = $this->person($login, ['member']);
@@ -94,7 +94,7 @@ final class DocumentsTest extends DatabaseTestCase
         $admin = $this->person('admin', ['system_admin']);
         $n = 0;
         foreach (['officers', 'finance', 'member', 'members'] as $v) {
-            $ids[$v] = $this->store([$this->file("$v.txt", "Paper $v")], ['visibility' => $v, 'member_id' => $v === 'member' ? $a : ''], $t);
+            $ids[$v] = $this->store([$this->file("$v.txt", "Paper $v")], ['visibility' => $v, 'member_id' => $v === 'member' ? $a : ''], $v === 'members' ? $c : $t);
         }
         $sees = function (array $actor) use ($ids): string {
             return implode(',', array_keys(array_filter($ids, function ($id) use ($actor) {
@@ -107,6 +107,10 @@ final class DocumentsTest extends DatabaseTestCase
         };
         $this->assertSame(['officers,finance,member,members', 'officers,members', 'member,members', 'members', ''], [$sees($t), $sees($s), $sees($people['one']), $sees($people['two']), $sees($admin)]);
         $this->assertAppError('VALIDATION_ERROR', fn () => $this->store([$this->file('x.txt', 'Secretary filing')], ['visibility' => 'finance']));
+        // Only someone who may publish can show a document to every member, or change what they see.
+        $this->assertAppError('VALIDATION_ERROR', fn () => $this->store([$this->file('z.txt', 'For everyone')], ['visibility' => 'members'], $s));
+        $this->assertAppError('VALIDATION_ERROR', fn () => update_document($s, $ids['officers'], ['row_version' => 1, 'visibility' => 'members']));
+        $this->assertAppError('FORBIDDEN', fn () => store_document($s, $ids['members'], [], [[$this->file('v2.txt', 'New version')[0], 'v2.txt']]));
         $this->assertSame(1, count(list_documents($people['two'], [], 1)['items']));
         $this->assertAppError('FORBIDDEN', fn () => $this->store([$this->file('y.txt', 'Member filing')], [], $people['one']));
     }

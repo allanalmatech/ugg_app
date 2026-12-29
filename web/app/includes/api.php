@@ -101,7 +101,7 @@ function api_definitions(array $actor): array
         $items[] = ['type' => $type, 'path' => $path, 'label' => $def['label'], 'plural' => $def['plural'], 'section' => $def['section'], 'intro' => $full ? ($def['intro'] ?? '') : '', 'searchable' => !empty($def['search']), 'workflow' => has_workflow($def),
             'can_add' => can($actor, $def['prepare']) && empty($def['internal']), 'columns' => array_values(array_intersect($def['columns'], array_column($public($def['fields']), 'name'))), 'fields' => array_map($describe, $public($def['fields'])), 'lines' => $lines];
     }
-    return ['items' => $items, 'statuses' => STATUS_LABELS, 'document_categories' => DOCUMENT_CATEGORIES, 'document_visibility' => DOCUMENT_VISIBILITY, 'ocr_states' => OCR_LABELS];
+    return ['items' => $items, 'statuses' => STATUS_LABELS, 'document_categories' => DOCUMENT_CATEGORIES, 'document_visibility' => DOCUMENT_VISIBILITY, 'document_visibility_choices' => array_keys(visibility_choices($actor)), 'ocr_states' => OCR_LABELS];
 }
 
 /** What a form for this kind of record needs, so the app never repeats the server's rules. */
@@ -124,7 +124,7 @@ function api_form(array $actor, string $type): array
     foreach ($def['lines'] ?? [] as $name => $line) {
         $lines[] = ['name' => $name, 'label' => $line['label'], 'fields' => array_map($describe, $line['fields'])];
     }
-    $form = ['type' => $type, 'label' => $def['label'] ?? 'Document', 'intro' => $def['intro'] ?? '', 'workflow' => $def !== null && has_workflow($def), 'fields' => array_map($describe, $def['fields'] ?? document_fields()), 'lines' => $lines];
+    $form = ['type' => $type, 'label' => $def['label'] ?? 'Document', 'intro' => $def['intro'] ?? '', 'workflow' => $def !== null && has_workflow($def), 'fields' => array_map($describe, $def['fields'] ?? document_fields($actor)), 'lines' => $lines];
     if ($type === 'meeting') {
         // Members expected on the day, so the app can offer one row each.
         $settings = group_settings();

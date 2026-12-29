@@ -96,9 +96,13 @@ class Definitions {
         statuses = _texts(j['statuses']),
         categories = _texts(j['document_categories']),
         visibility = _texts(j['document_visibility']),
+        visibilityChoices = {...(j['document_visibility_choices'] as List).cast<String>()},
         ocrStates = _texts(j['ocr_states']);
   static Map<String, String> _texts(Object? j) => {for (final e in (j as Map).entries) '${e.key}': '${e.value}'};
   final Map<String, RecordKind> kinds;
+
+  /// The part of [visibility] this person may choose when adding a document.
+  final Set<String> visibilityChoices;
   final Map<String, String> statuses, categories, visibility, ocrStates;
 }
 

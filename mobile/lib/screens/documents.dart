@@ -247,7 +247,6 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
   Widget build(BuildContext context) {
     final d = ref.watch(sessionProvider).value?.definitions;
     if (d == null) return const Scaffold();
-    final finance = ref.watch(sessionProvider).value!.user.can('finance.view');
     return AppPage(
       title: widget.note ? 'Write a note' : 'Add document',
       child: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 40), children: [
@@ -294,7 +293,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
         DropdownButtonFormField<String>(
           initialValue: _visibility,
           decoration: const InputDecoration(labelText: 'Who can see it'),
-          items: [for (final v in d.visibility.entries) if (v.key != 'member' && (finance || v.key != 'finance')) DropdownMenuItem(value: v.key, child: Text(v.value))],
+          items: [for (final v in d.visibility.entries) if (v.key != 'member' && d.visibilityChoices.contains(v.key)) DropdownMenuItem(value: v.key, child: Text(v.value))],
           onChanged: (v) => _visibility = v!,
         ),
         const SizedBox(height: 14),

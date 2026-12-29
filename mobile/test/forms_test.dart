@@ -33,6 +33,7 @@ class Server {
         'statuses': {'draft': 'Draft'},
         'document_categories': {'minutes': 'Minutes'},
         'document_visibility': {'officers': 'Officers', 'member': 'One member'},
+        'document_visibility_choices': ['officers'],
         'ocr_states': {},
       });
     }

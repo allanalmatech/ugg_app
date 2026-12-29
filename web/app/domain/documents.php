@@ -38,27 +38,33 @@ function load_document(array $actor, string $publicId, bool $forUpdate = false):
         ?? throw new AppError(404, 'NOT_FOUND', 'This document does not exist, or you may not see it.');
 }
 
-function document_fields(): array
+/** Choices for "Who can see it". Showing a document to every member needs the right to publish. */
+function visibility_choices(array $actor, ?string $current = null): array
+{
+    $needs = ['finance' => 'finance.view', 'member' => 'finance.view', 'members' => 'governance.publish'];
+    return array_filter(DOCUMENT_VISIBILITY, fn ($v) => $v === $current || !isset($needs[$v]) || can($actor, $needs[$v]), ARRAY_FILTER_USE_KEY);
+}
+
+function document_fields(array $actor, ?string $visibility = null): array
 {
     $f = fn (string $name, string $label, string $type, array $more = []) => ['name' => $name, 'label' => $label, 'type' => $type] + $more;
     return [$f('title', 'Title', 'text', ['required' => true]), $f('category', 'Kind of document', 'select', ['required' => true, 'options' => DOCUMENT_CATEGORIES]), $f('document_date', 'Date on the document', 'date', ['past' => true]), $f('meeting_id', 'Meeting', 'ref:meeting'),
-        $f('visibility', 'Who can see it', 'select', ['required' => true, 'options' => DOCUMENT_VISIBILITY]), $f('member_id', 'Member it belongs to', 'ref:member'), $f('source_quality', 'Where it comes from', 'select', ['required' => true, 'default' => 'unverified', 'options' => SOURCE_QUALITY]), $f('notes', 'Notes', 'textarea', ['max' => 5000])];
+        $f('visibility', 'Who can see it', 'select', ['required' => true, 'options' => visibility_choices($actor, $visibility)]), $f('member_id', 'Member it belongs to', 'ref:member'), $f('source_quality', 'Where it comes from', 'select', ['required' => true, 'default' => 'unverified', 'options' => SOURCE_QUALITY]), $f('notes', 'Notes', 'textarea', ['max' => 5000])];
 }
 
 function clean_document(array $actor, array $input, ?array $old): array
 {
     $errors = [];
     $values = [];
-    foreach (document_fields() as $field) {
+    foreach (document_fields($actor, $old['visibility'] ?? null) as $field) {
         $name = $field['name'];
         $values[$name] = $old && !array_key_exists($name, $input) ? $old[$name] : clean_field($actor, $field, $input[$name] ?? $field['default'] ?? null, $old[$name] ?? null, $errors, $name);
     }
     if ($values['visibility'] === 'member' && $values['member_id'] === null) {
         $errors['member_id'] ??= 'Choose the member.';
     }
-    // Nobody may file something they could not see themselves.
-    if (in_array($values['visibility'], ['finance', 'member'], true) && !can($actor, 'finance.view') && ($old['visibility'] ?? null) !== $values['visibility']) {
-        $errors['visibility'] = 'Only finance officers can use this choice.';
+    if (isset($errors['visibility'], DOCUMENT_VISIBILITY[$input['visibility'] ?? ''])) {
+        $errors['visibility'] = $input['visibility'] === 'members' ? 'Only someone who may publish can show a document to all members. File it for officers and ask the Chairman.' : 'Only finance officers can use this choice.';
     }
     if ($errors) {
         throw new ValidationError($errors, 'The document was not saved. Check the marked fields.');
@@ -233,7 +239,11 @@ function store_document(array $actor, ?string $publicId, array $input, array $fi
                 q('UPDATE documents SET doc_code = ? WHERE id = ?', [sprintf('DOC-%04d', $id), $id]);
                 $version = 1;
             } else {
-                $id = (int) load_document($actor, $publicId, true)['id'];
+                $document = load_document($actor, $publicId, true);
+                if ($document['visibility'] === 'members' && !can($actor, 'governance.publish')) {
+                    throw new AppError(403, 'FORBIDDEN', 'All members can see this document, so only someone who may publish can add a new version.');
+                }
+                $id = (int) $document['id'];
                 $version = 1 + (int) scalar('SELECT MAX(version) FROM document_versions WHERE document_id = ?', [$id]);
                 q('UPDATE documents SET updated_by = ?, row_version = row_version + 1 WHERE id = ?', [$actorId, $id]);
             }

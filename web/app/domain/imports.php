@@ -113,6 +113,14 @@ function import_row_problems(array $actor, string $kind, array $data, string $ev
     return $problems;
 }
 
+/** Checked again under the lock, so a row cannot change once the import was submitted. */
+function require_open_import(array $actor, string $publicId): void
+{
+    if (!record_actions($actor, 'import_batch', load_record($actor, 'import_batch', $publicId, true))['edit']) {
+        throw new AppError(409, 'CONFLICT', 'This import can no longer be changed.');
+    }
+}
+
 function import_rows_from_csv(array $actor, string $publicId, string $csv): int
 {
     require_permission($actor, 'imports.prepare');
@@ -147,6 +155,7 @@ function import_rows_from_csv(array $actor, string $publicId, string $csv): int
     }
     transaction(function () use ($actor, $batch, $prepared) {
         lock_ledger();
+        require_open_import($actor, $batch['public_id']);
         foreach ($prepared as [$number, $data, $problems]) {
             $json = json_encode($data, JSON_UNESCAPED_UNICODE);
             q('INSERT INTO import_rows (batch_id, source_row, source_page, raw_data, reviewed_data, problems) VALUES (?, ?, ?, ?, ?, ?)', [$batch['id'], $number, mb_substr($data['page'], 0, 40), $json, $json, json_encode($problems, JSON_UNESCAPED_UNICODE)]);
@@ -177,6 +186,7 @@ function review_import_row(array $actor, string $publicId, int $rowNumber, strin
     }
     transaction(function () use ($actor, $batch, $row, $clean, $problems, $decision, $rowNumber) {
         lock_ledger();
+        require_open_import($actor, $batch['public_id']);
         q('UPDATE import_rows SET reviewed_data = ?, problems = ?, row_state = ?, reviewed_by = ? WHERE id = ?', [json_encode($clean, JSON_UNESCAPED_UNICODE), json_encode($problems, JSON_UNESCAPED_UNICODE), $decision, $actor['id'], $row['id']]);
         audit('record.updated', 'import_batch', $batch['public_id'], ['row' => $rowNumber, 'state' => $decision], (int) $actor['id']);
     });

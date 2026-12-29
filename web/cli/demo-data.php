@@ -98,7 +98,7 @@ $approved($t, 'valuation', ['account_id' => $a['1200'], 'valuation_date' => $mon
 save_record($s, 'activity', null, ['title' => 'Hospital visit (demo)', 'activity_type' => 'visit', 'activity_date' => $banked, 'location' => 'Demo hospital', 'visibility' => 'members']);
 save_record($s, 'action', null, ['description' => 'Collect the missing deposit slip', 'assigned_user_id' => $t['public_id'], 'due_date' => $months[3]]);
 save_record($s, 'meeting', null, ['meeting_date' => next_usual_sitting(group_settings())->format('Y-m-d'), 'planned_time' => '18:00', 'state' => 'scheduled', 'venue' => 'Demo hall']);
-$paper('Constitution', 'constitution', 'Demo constitution for training.', $s, 'members');
+$paper('Constitution', 'constitution', 'Demo constitution for training.', $c, 'members');
 while (run_ocr_job()) {
 }
 echo "Demo data added. Sign in as demo.chairman, demo.treasurer, demo.secretary, demo.auditor or demo.member.\n";
