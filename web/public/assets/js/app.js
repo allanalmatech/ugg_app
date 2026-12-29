@@ -25,3 +25,18 @@ document.querySelectorAll('form[method="post"]').forEach((form) => {
 window.addEventListener('pageshow', () => {
   document.querySelectorAll('form[data-sent]').forEach((form) => delete form.dataset.sent);
 });
+
+// Adds an empty row to a form table from its template.
+document.querySelectorAll('[data-add-row]').forEach((button) => {
+  const fieldset = button.closest('fieldset');
+  const body = fieldset.querySelector('tbody');
+  const template = fieldset.querySelector('template');
+  button.hidden = false;
+  button.addEventListener('click', () => {
+    const holder = document.createElement('tbody');
+    holder.innerHTML = template.innerHTML.replaceAll('__i__', String(Date.now()) + body.rows.length);
+    const row = holder.rows[0];
+    body.append(row);
+    row.querySelector('select, input').focus();
+  });
+});

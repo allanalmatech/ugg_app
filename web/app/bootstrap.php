@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 foreach (['exceptions/exceptions', 'config/config', 'database/db', 'database/migrations', 'validation/validate', 'policies/access',
     'auth/login', 'auth/session', 'auth/tokens', 'domain/audit', 'domain/settings', 'domain/users', 'domain/health', 'domain/dashboard',
-    'includes/http', 'includes/html', 'includes/layout'] as $file) {
+    'domain/money', 'domain/records', 'domain/members', 'domain/ledger', 'domain/financial_records', 'domain/accounts', 'domain/documents', 'domain/ocr', 'domain/reports', 'domain/imports', 'domain/backup',
+    'includes/http', 'includes/html', 'includes/layout', 'includes/record_pages', 'includes/api'] as $file) {
     require_once __DIR__ . "/$file.php";
 }
 

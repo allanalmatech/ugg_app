@@ -13,6 +13,12 @@ const AUDIT_ACTIONS = [
     'user.password_reset' => 'Reset a password',
     'role.permissions_changed' => 'Changed a role',
     'settings.updated' => 'Changed the group settings',
+    'record.created' => 'Added a record', 'record.updated' => 'Changed a draft', 'record.submitted' => 'Submitted for review', 'record.withdrawn' => 'Took back to draft',
+    'record.approved' => 'Approved', 'record.rejected' => 'Sent back', 'record.published' => 'Published to members', 'record.unpublished' => 'Stopped publishing', 'record.reversed' => 'Reversed',
+    'journal.posted' => 'Journal entry made', 'account.opened' => 'Opened an account', 'account.closed' => 'Closed an account',
+    'document.uploaded' => 'Uploaded a document', 'document.version_added' => 'Added a document version', 'document.updated' => 'Changed document details', 'document.noted' => 'Commented on a document', 'document.linked' => 'Linked a document',
+    'document.downloaded' => 'Downloaded an original', 'document.text_edited' => 'Edited document text', 'document.text_approved' => 'Approved document text', 'document.read_again' => 'Asked to read a document again',
+    'report.exported' => 'Exported a report', 'backup.made' => 'Made a backup', 'backup.restore_tested' => 'Tested a restore',
 ];
 
 function audit_hash(array $e): string
@@ -94,7 +100,7 @@ function audit_list(array $actor, array $filters, int $page, int $pageSize = 30)
     }
     $sqlWhere = implode(' AND ', $where);
     $total = (int) scalar("SELECT COUNT(*) FROM audit_events e WHERE $sqlWhere", $params);
-    $items = rows("SELECT e.id, e.event_time, e.action, e.entity_type, e.details, e.request_id, a.name AS actor_name, u.name AS user_name, r.name AS role_name
+    $items = rows("SELECT e.id, e.event_time, e.action, e.entity_type, e.entity_id, e.details, e.request_id, a.name AS actor_name, u.name AS user_name, r.name AS role_name
         FROM audit_events e LEFT JOIN users a ON a.id = e.actor_id
         LEFT JOIN users u ON e.entity_type = 'user' AND u.public_id = e.entity_id
         LEFT JOIN roles r ON e.entity_type = 'role' AND r.code = e.entity_id

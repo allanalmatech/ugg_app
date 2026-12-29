@@ -14,5 +14,6 @@ page_start($actor, 'My account', 'account');
   </dl>
   <p class="muted">To correct your name, sign-in name or roles, ask a system administrator.</p>
   <p><a class="button" href="/account/password.php">Change password</a></p>
+  <form method="post" action="/logout.php"><?= csrf_field() ?><button class="button button-quiet">Sign out</button></form>
 </section>
 <?php page_end($actor, 'account');

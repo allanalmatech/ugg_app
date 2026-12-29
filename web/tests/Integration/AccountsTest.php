@@ -14,11 +14,11 @@ final class AccountsTest extends DatabaseTestCase
     {
         $expected = [
             'system_admin' => ['audit.view', 'dashboard.view', 'health.view', 'roles.manage', 'roles.view', 'settings.manage', 'settings.view', 'users.manage', 'users.view'],
-            'chairman' => ['audit.view', 'dashboard.view', 'roles.view', 'settings.view', 'users.view'],
-            'treasurer' => ['dashboard.view', 'settings.view'],
-            'secretary' => ['dashboard.view', 'settings.view'],
-            'member' => ['dashboard.view'],
-            'auditor' => ['audit.view', 'dashboard.view', 'roles.view', 'settings.view', 'users.view'],
+            'chairman' => ['audit.view', 'dashboard.view', 'documents.upload', 'documents.view', 'finance.approve', 'finance.view', 'governance.approve', 'governance.publish', 'governance.view', 'imports.approve', 'imports.view', 'members.view', 'own.view', 'roles.view', 'settings.view', 'users.view'],
+            'treasurer' => ['dashboard.view', 'documents.upload', 'documents.view', 'finance.prepare', 'finance.view', 'governance.view', 'imports.prepare', 'imports.view', 'members.view', 'own.view', 'settings.view'],
+            'secretary' => ['dashboard.view', 'documents.review', 'documents.upload', 'documents.view', 'governance.prepare', 'governance.view', 'imports.prepare', 'imports.view', 'members.prepare', 'members.view', 'own.view', 'settings.view'],
+            'member' => ['dashboard.view', 'own.view'],
+            'auditor' => ['audit.view', 'dashboard.view', 'documents.view', 'finance.view', 'governance.view', 'imports.view', 'members.view', 'roles.view', 'settings.view', 'users.view'],
         ];
         foreach ($expected as $role => $permissions) {
             $this->assertSame($permissions, $this->person($role, [$role])['permissions'], $role);
@@ -36,7 +36,7 @@ final class AccountsTest extends DatabaseTestCase
         ] as $call) {
             $this->assertAppError('FORBIDDEN', $call);
         }
-        $this->assertSame(['as_of', 'group_name', 'next_usual_sitting'], array_keys(dashboard_summary($member)));
+        $this->assertSame(['as_of', 'group_name', 'next_usual_sitting', 'unread_notices'], array_keys(dashboard_summary($member)));
     }
 
     public function testRolesOverlapAndExpire(): void

@@ -1,18 +1,47 @@
 <?php
 declare(strict_types=1);
 
-/** Menu entries exist only for modules that work. Each phase adds its own. */
+/** Section => label. An entry appears only when the person can open something in it. */
+const SECTIONS = ['members' => 'Members', 'meetings' => 'Meetings', 'rounds' => 'Cash rounds', 'treasury' => 'Treasury', 'accounts' => 'Accounts', 'documents' => 'Documents', 'activities' => 'Activities', 'reports' => 'Reports', 'settings' => 'Settings'];
+
 function main_menu(array $actor): array
 {
-    $menu = [];
-    if (can($actor, 'dashboard.view')) {
-        $menu['overview'] = ['Overview', '/dashboard.php'];
+    $menu = can($actor, 'dashboard.view') ? ['overview' => ['Overview', '/dashboard.php']] : [];
+    foreach (SECTIONS as $section => $label) {
+        if ($tabs = section_tabs($actor, $section)) {
+            $menu[$section] = [$label, reset($tabs)[1]];
+        }
     }
-    if ($tabs = settings_tabs($actor)) {
-        $menu['settings'] = ['Settings', reset($tabs)[1]];
-    }
-    $menu['account'] = ['My account', '/account/index.php'];
     return $menu;
+}
+
+function section_tabs(array $actor, string $section): array
+{
+    $tabs = [];
+    if ($section === 'settings') {
+        $tabs = settings_tabs($actor);
+    }
+    if ($section === 'accounts' && can($actor, 'finance.view')) {
+        $tabs['position'] = ['Position', '/accounts/index.php'];
+    }
+    if ($section === 'documents' && (can($actor, 'documents.view') || can($actor, 'own.view') || can($actor, 'finance.view'))) {
+        $tabs['library'] = ['Library', '/documents/index.php'];
+        if (can($actor, 'documents.review')) {
+            $tabs['review'] = ['Text to check', '/documents/index.php?ocr=needs_review'];
+        }
+    }
+    if ($section === 'reports' && reports_for($actor)) {
+        $tabs['reports'] = ['Reports', '/reports/index.php'];
+    }
+    foreach (RECORD_PAGES as $type => [$url, , $label]) {
+        if (record_type($type)['section'] === $section && can_open_type($actor, $type)) {
+            $tabs[$type] = [$label, $url];
+        }
+    }
+    if ($section === 'treasury' && can($actor, 'finance.view')) {
+        $tabs['obligations'] = ['Obligations', '/treasury/obligations.php'];
+    }
+    return $tabs;
 }
 
 function settings_tabs(array $actor): array
@@ -24,6 +53,14 @@ function settings_tabs(array $actor): array
         'audit' => can($actor, 'audit.view') ? ['Audit history', '/settings/audit.php'] : null,
         'health' => can($actor, 'health.view') ? ['System status', '/settings/health.php'] : null,
     ]);
+}
+
+/** On a phone: four places and everything else under More. */
+function phone_menu(array $actor): array
+{
+    $menu = main_menu($actor);
+    $first = array_slice(array_intersect_key($menu, ['overview' => 1, 'meetings' => 1, 'treasury' => 1, 'documents' => 1]), 0, 4);
+    return $first + ['more' => ['More', '/more.php']];
 }
 
 function menu_links(array $items, string $active): string
@@ -65,11 +102,13 @@ function page_start(array $actor, string $title, string $section, string $tab = 
     html_head($title);
     $menu = main_menu($actor);
     echo '<a class="skip" href="#main">Skip to content</a><header class="topbar"><div class="topbar-inner"><a class="brand" href="/dashboard.php"><span class="brand-mark" aria-hidden="true">UGG</span><span class="brand-name">'
-        . e(group_settings()['group_name']) . '</span></a><nav class="mainnav" aria-label="Main">' . menu_links($menu, $section) . '</nav>'
-        . '<form method="post" action="/logout.php">' . csrf_field() . '<button class="button button-onheader">Sign out</button></form></div></header>'
+        . e(group_settings()['group_name']) . '</span></a><div class="tools"><a href="/search.php">Search</a><a href="/notifications.php">Notices' . (($unread = unread_count($actor)) ? ' <span class="count">' . $unread . '<span class="visually-hidden"> unread</span></span>' : '') . '</a><a href="/account/index.php">My account</a>'
+        . '<form method="post" action="/logout.php">' . csrf_field() . '<button class="button button-onheader">Sign out</button></form></div></div>'
+        . '<nav class="mainnav" aria-label="Main">' . menu_links($menu, $section) . '</nav></header>'
         . '<main id="main" tabindex="-1">';
-    if ($section === 'settings') {
-        echo '<nav class="tabs" aria-label="Settings">' . menu_links(settings_tabs($actor), $tab) . '</nav>';
+    $tabs = isset(SECTIONS[$section]) ? section_tabs($actor, $section) : [];
+    if (count($tabs) > 1) {
+        echo '<nav class="tabs" aria-label="' . e(SECTIONS[$section]) . '">' . menu_links($tabs, $tab) . '</nav>';
     }
     render_notice();
     echo '<h1>' . e($title) . '</h1>';
@@ -79,7 +118,7 @@ function page_end(?array $actor = null, string $section = ''): void
 {
     echo '</main>';
     if ($actor) {
-        echo '<nav class="bottomnav" aria-label="Main">' . menu_links(main_menu($actor), $section) . '</nav>';
+        echo '<nav class="bottomnav" aria-label="Main">' . menu_links(phone_menu($actor), isset(phone_menu($actor)[$section]) ? $section : 'more') . '</nav>';
     }
     echo '</body></html>';
 }

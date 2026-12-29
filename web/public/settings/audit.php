@@ -54,7 +54,7 @@ function detail_value(mixed $value): string
     <thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">Event</th><th scope="col">Details</th></tr></thead>
     <tbody><?php foreach ($result['items'] as $event): ?>
       <tr><td class="nowrap"><?= e(local_time($event['event_time'])) ?></td><td><?= e($event['actor_name'] ?? 'System') ?></td>
-        <td><?= e(AUDIT_ACTIONS[$event['action']] ?? $event['action']) ?><?php $about = $event['user_name'] ?? $event['role_name']; ?><?= $about !== null && $about !== $event['actor_name'] ? ': ' . e($about) : '' ?></td>
+        <td><?= e(AUDIT_ACTIONS[$event['action']] ?? $event['action']) ?><?php $about = $event['user_name'] ?? $event['role_name']; ?><?= $about !== null && $about !== $event['actor_name'] ? ': ' . e($about) : '' ?><?php if (isset(RECORD_PAGES[$event['entity_type']]) || $event['entity_type'] === 'document'): ?>: <a href="<?= e(record_url($event['entity_type'], $event['entity_id'])) ?>"><?= e($event['entity_type'] === 'document' ? 'document' : lcfirst(record_type($event['entity_type'])['label'])) ?></a><?php elseif (in_array($event['entity_type'], ['report', 'journal', 'backup'], true)): ?>: <?= e(str_replace('_', ' ', $event['entity_id'])) ?><?php endif ?></td>
         <td class="small"><?= implode('<br>', array_map('e', detail_lines(json_decode($event['details'], true)))) ?></td></tr>
     <?php endforeach ?></tbody></table></div>
   <?php endif ?>

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const UGG_ROOT = __DIR__ . '/../../..';
-const UGG_STORAGE = __DIR__ . '/../../storage';
+define('UGG_STORAGE', getenv('UGG_STORAGE_DIR') ?: __DIR__ . '/../../storage');
 
 function env_file_path(): string
 {

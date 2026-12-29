@@ -2,6 +2,8 @@
 declare(strict_types=1);
 require __DIR__ . '/_cli.php';
 
-$result = audit_verify();
-echo $result['ok'] ? "OK: {$result['checked']} events are intact.\n" : "PROBLEM: {$result['problem']} {$result['checked']} earlier events are intact.\n";
-exit($result['ok'] ? 0 : 1);
+$audit = audit_verify();
+echo $audit['ok'] ? "Audit history: {$audit['checked']} events are intact. " : "PROBLEM in the audit history: {$audit['problem']} ";
+$ledger = ledger_verify();
+echo $ledger ? 'PROBLEM in the journal: ' . implode(' ', $ledger) . "\n" : "Journal: every entry balances.\n";
+exit($audit['ok'] && !$ledger ? 0 : 1);

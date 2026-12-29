@@ -85,6 +85,8 @@ error_summary($error);
       </div>
       <?php endforeach ?>
     </fieldset>
+    <div class="field"><label for="f-member">Group member <span class="muted">(if this person is one)</span></label><p class="hint">Lets them see their own contributions, fines and statement.</p>
+      <select id="f-member" name="member"<?= $lockAccess ?>><option value=""></option><?php $linked = is_string($_POST['member'] ?? null) ? $_POST['member'] : (reference_label('member', $user['member_id'] ?? null)['id'] ?? ''); foreach (array_column(rows('SELECT public_id, CONCAT(full_name, \' (\', member_code, \')\') AS label FROM members ORDER BY full_name'), 'label', 'public_id') as $mid => $label): ?><option value="<?= e($mid) ?>"<?= $mid === $linked ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach ?></select><?= field_error('member', $fields) ?></div>
     <?php if ($user): ?>
     <div class="field"><label for="f-status">Status</label>
       <select id="f-status" name="status"<?= $lockAccess ?>>
