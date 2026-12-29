@@ -2,78 +2,8 @@
 declare(strict_types=1);
 
 /** Drives the real pages and API through a web server. */
-final class WebTest extends DatabaseTestCase
+final class WebTest extends HttpTestCase
 {
-    private static mixed $server;
-    private static string $base;
-
-    public static function setUpBeforeClass(): void
-    {
-        $socket = stream_socket_server('tcp://127.0.0.1:0');
-        $address = stream_socket_get_name($socket, false);
-        fclose($socket);
-        self::$base = "http://$address";
-        self::$server = proc_open([PHP_BINARY, '-S', $address, '-t', __DIR__ . '/../../public'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes,
-            null, ['UGG_ENV_FILE' => env_file_path(), 'PHP_CLI_SERVER_WORKERS' => '6', 'PATH' => getenv('PATH')]);
-        for ($i = 0; $i < 100 && !@fsockopen('127.0.0.1', (int) substr(strrchr($address, ':'), 1)); $i++) {
-            usleep(50000);
-        }
-    }
-
-    public static function tearDownAfterClass(): void
-    {
-        proc_terminate(self::$server);
-        proc_close(self::$server);
-    }
-
-    private function curl(string $method, string $path, ?string $body, array $headers): CurlHandle
-    {
-        $c = curl_init(self::$base . $path);
-        curl_setopt_array($c, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => $headers, CURLOPT_PROXY => '', CURLOPT_TIMEOUT => 20]);
-        if ($body !== null) {
-            curl_setopt($c, CURLOPT_POSTFIELDS, $body);
-        }
-        return $c;
-    }
-
-    private function parse(CurlHandle $c, string $raw): array
-    {
-        $size = curl_getinfo($c, CURLINFO_HEADER_SIZE);
-        $head = substr($raw, 0, $size);
-        preg_match('/^Location: (.*?)\r$/mi', $head, $location);
-        preg_match_all('/^Set-Cookie: (ugg_session=[^;]+)/mi', $head, $cookies);
-        return ['status' => curl_getinfo($c, CURLINFO_RESPONSE_CODE), 'head' => $head, 'body' => substr($raw, $size), 'location' => $location[1] ?? null, 'cookie' => end($cookies[1]) ?: null];
-    }
-
-    private function send(string $method, string $path, ?string $body = null, array $headers = []): array
-    {
-        $c = $this->curl($method, $path, $body, $headers);
-        return $this->parse($c, curl_exec($c));
-    }
-
-    private function csrf(string $body): string
-    {
-        $this->assertSame(1, preg_match('/name="csrf" value="([0-9a-f]{64})"/', $body, $m), 'The page has no form token.');
-        return $m[1];
-    }
-
-    /** Signs in through the form. Returns [cookie, csrf]. */
-    private function signIn(string $login, string $password = self::PASSWORD): array
-    {
-        $page = $this->send('GET', '/login.php');
-        $result = $this->send('POST', '/login.php', http_build_query(['csrf' => $this->csrf($page['body']), 'login_identifier' => $login, 'password' => $password]), ["Cookie: {$page['cookie']}"]);
-        $this->assertSame(303, $result['status'], strip_tags($result['body']));
-        $this->assertNotSame($page['cookie'], $result['cookie'], 'The session id must change at sign-in.');
-        $account = $this->send('GET', '/account/password.php', null, ["Cookie: {$result['cookie']}"]);
-        return [$result['cookie'], $this->csrf($account['body'])];
-    }
-
-    private function api(string $method, string $path, ?array $body = null, string $token = ''): array
-    {
-        $r = $this->send($method, "/api/v1$path", $body === null ? null : json_encode((object) $body), array_filter(['Content-Type: application/json', $token ? "Authorization: Bearer $token" : '']));
-        return ['status' => $r['status'], 'head' => $r['head']] + json_decode($r['body'], true, flags: JSON_THROW_ON_ERROR);
-    }
-
     public function testPagePermissions(): void
     {
         $admin = $this->person('admin', ['system_admin']);
@@ -152,7 +82,7 @@ final class WebTest extends DatabaseTestCase
         $this->assertSame([200, true], [$login['status'], $login['ok']]);
         $this->assertArrayNotHasKey('login_identifier', $login['data']['user']);
         $token = $login['data']['access_token'];
-        $this->assertSame(['dashboard.view'], $this->api('GET', '/auth/me', null, $token)['data']['user']['permissions']);
+        $this->assertSame(['dashboard.view', 'own.view'], $this->api('GET', '/auth/me', null, $token)['data']['user']['permissions']);
         $this->assertArrayNotHasKey('accounts', $this->api('GET', '/dashboard', null, $token)['data']);
         foreach ([['GET', '/dashboard', null, '', 401, 'UNAUTHENTICATED'], ['GET', '/nothing', null, $token, 404, 'NOT_FOUND'], ['GET', '/auth/login', null, '', 405, 'METHOD_NOT_ALLOWED'],
             ['POST', '/auth/login', ['login_identifier' => 'member', 'password' => 'no'], '', 401, 'INVALID_LOGIN'],
@@ -206,19 +136,5 @@ final class WebTest extends DatabaseTestCase
         $this->parallel($requests);
         $this->assertSame(1, (int) scalar("SELECT COUNT(*) FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE r.code = 'system_admin' AND u.status = 'active'"));
         $this->assertTrue(audit_verify()['ok']);
-    }
-
-    /** @return list<int> status codes */
-    private function parallel(array $handles): array
-    {
-        $multi = curl_multi_init();
-        foreach ($handles as $h) {
-            curl_multi_add_handle($multi, $h);
-        }
-        do {
-            curl_multi_exec($multi, $running);
-            curl_multi_select($multi, 0.2);
-        } while ($running);
-        return array_map(fn ($h) => curl_getinfo($h, CURLINFO_RESPONSE_CODE), $handles);
     }
 }

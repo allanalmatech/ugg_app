@@ -26,7 +26,9 @@ foreach (['APP_ENV' => 'development', 'APP_URL' => 'http://127.0.0.1', 'APP_KEY'
 file_put_contents($file, $text);
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/DatabaseTestCase.php';
+require __DIR__ . '/HttpTestCase.php';
 restore_error_handler();
+(new PDO('mysql:host=' . config('DB_HOST'), config('DB_USER'), config('DB_PASSWORD')))->exec("CREATE DATABASE IF NOT EXISTS `$database` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
 
 db()->exec('SET foreign_key_checks = 0');
 foreach (db()->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as [$table, $kind]) {

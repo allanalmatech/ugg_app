@@ -80,6 +80,30 @@ function api_record(array $actor, string $type, string $id): array
     return $out;
 }
 
+/** Labels and columns of every kind of record the actor may open, so the app can show records without its own copy. */
+function api_definitions(array $actor): array
+{
+    $describe = fn (array $f) => ['name' => $f['name'], 'label' => $f['label'], 'type' => str_starts_with($f['type'], 'ref:') ? 'reference' : $f['type'], 'reference' => str_starts_with($f['type'], 'ref:') ? substr($f['type'], 4) : null, 'options' => isset($f['options']) ? (object) $f['options'] : null];
+    $items = [];
+    foreach (API_RESOURCES as $path => $type) {
+        if (!can_open_type($actor, $type)) {
+            continue;
+        }
+        $def = record_type($type);
+        $full = can($actor, $def['view']);
+        $public = fn (array $list) => array_values(array_filter($list, fn ($x) => $full || empty($x['private'])));
+        $lines = [];
+        foreach ($def['lines'] ?? [] as $name => $line) {
+            if ($full || empty($line['private'])) {
+                $lines[] = ['name' => $name, 'label' => $line['label'], 'fields' => array_map($describe, $line['fields'])];
+            }
+        }
+        $items[] = ['type' => $type, 'path' => $path, 'label' => $def['label'], 'plural' => $def['plural'], 'section' => $def['section'], 'intro' => $full ? ($def['intro'] ?? '') : '', 'searchable' => !empty($def['search']), 'workflow' => has_workflow($def),
+            'can_add' => can($actor, $def['prepare']) && empty($def['internal']), 'columns' => array_values(array_intersect($def['columns'], array_column($public($def['fields']), 'name'))), 'fields' => array_map($describe, $public($def['fields'])), 'lines' => $lines];
+    }
+    return ['items' => $items, 'statuses' => STATUS_LABELS, 'document_categories' => DOCUMENT_CATEGORIES, 'document_visibility' => DOCUMENT_VISIBILITY, 'ocr_states' => OCR_LABELS];
+}
+
 /** What a form for this kind of record needs, so the app never repeats the server's rules. */
 function api_form(array $actor, string $type): array
 {
@@ -136,6 +160,7 @@ function api_routes(): array
             return ['unread' => 0];
         },
         'GET /search' => fn ($a) => ['items' => search_everything($a, query_text('q'))],
+        'GET /definitions' => fn ($a) => api_definitions($a),
         'GET /forms/{type}' => fn ($a, $type) => api_form($a, $type),
         'GET /position' => fn ($a) => consolidated_position($a, valid_date($_GET['date'] ?? '') ?? today()),
         'GET /obligations' => fn ($a) => api_page(list_obligations($a, ['member' => query_text('member'), 'open' => query_text('open') !== ''], page_number(), page_size()), fn ($o) => $o),

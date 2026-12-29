@@ -89,7 +89,7 @@ function record_list_page(string $type, ?callable $before = null): void
     $page = page_number();
     $list = list_records($actor, $type, $filters, $page);
     page_start($actor, $def['plural'], $def['section'], $type);
-    if (isset($def['intro'])) {
+    if (isset($def['intro']) && can($actor, $def['view'])) {
         echo '<p class="muted">' . e($def['intro']) . '</p>';
     }
     if ($before) {
@@ -187,7 +187,7 @@ function render_fields(array $actor, array $fields, array $values, array $errors
         $name = $f['name'];
         $wide = in_array($f['type'], ['textarea'], true) || ($f['max'] ?? 0) >= 300;
         $described = trim((isset($f['hint']) ? "f-$name-hint " : '') . (isset($errors[$name]) ? "f-$name-error" : ''));
-        echo '<div class="field' . ($wide ? ' wide' : '') . '"><label for="f-' . e($name) . '">' . e($f['label']) . (empty($f['required']) ? ' <span class="muted">(optional)</span>' : '') . '</label>'
+        echo '<div class="field' . ($wide ? ' wide' : '') . '"><label for="f-' . e($name) . '">' . e($f['label']) . (empty($f['required']) ? ' <span class="muted">(' . (isset($f['upload']) ? 'can wait until you submit' : 'optional') . ')</span>' : '') . '</label>'
             . (isset($f['hint']) ? '<p class="hint" id="f-' . e($name) . '-hint">' . e($f['hint']) . '</p>' : '')
             . field_input($actor, $f, $name, "f-$name", $values[$name] ?? $f['default'] ?? '', isset($errors[$name]), $described);
         if (isset($f['upload']) && can($actor, 'documents.upload')) {
