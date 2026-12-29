@@ -1,0 +1,5 @@
+# Copy to /etc/cron.d/ugg. Runs as the web server's user.
+MAILTO=root
+* * * * * www-data php /srv/ugg/web/cli/ocr-worker.php
+15 1 * * * www-data php /srv/ugg/web/cli/backup.php > /dev/null
+45 1 * * 0 www-data php /srv/ugg/web/cli/audit-verify.php > /dev/null

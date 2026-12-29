@@ -150,7 +150,12 @@ function keep_preview(string $picture, int $versionId, int $page): void
     if (!is_dir(dirname($target))) {
         @mkdir(dirname($target), 02770, true);
     }
-    copy($picture, $target);
+    // Small enough for mobile data, large enough to read. The original can always be downloaded.
+    $image = imagecreatefromjpeg($picture) ?: throw new OcrFailure('damaged');
+    if (max(imagesx($image), imagesy($image)) > 1600) {
+        $image = imagescale($image, (int) round(imagesx($image) * 1600 / max(imagesx($image), imagesy($image))));
+    }
+    imagejpeg($image, $target, 78);
     chmod($target, 0640);
 }
 

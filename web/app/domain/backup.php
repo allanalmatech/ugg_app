@@ -90,6 +90,29 @@ function temporary_directory(string $prefix): string
     return $directory;
 }
 
+/** @return list<string> names of the triggers in a mysqldump file */
+function dumped_triggers(string $path): array
+{
+    $names = [];
+    $file = fopen($path, 'r');
+    while (($line = fgets($file)) !== false) {
+        if (!str_starts_with($line, 'INSERT INTO') && preg_match('/\bTRIGGER `(\w+)`/', $line, $m)) {
+            $names[] = $m[1];
+        }
+    }
+    fclose($file);
+    return $names;
+}
+
+/** The triggers that keep the audit history and journal unchangeable must be in every copy. */
+function require_triggers(array $present, string $help): void
+{
+    preg_match_all('/CREATE TRIGGER (\w+)/', implode("\n", array_map('file_get_contents', migration_files())), $m);
+    if ($missing = array_diff($m[1], $present)) {
+        throw new RuntimeException('Missing protection: ' . implode(', ', $missing) . ". $help");
+    }
+}
+
 /** Database and documents in one encrypted file. Returns its path. */
 function make_backup(): string
 {
@@ -105,6 +128,8 @@ function make_backup(): string
         run_checked(['mysqldump', "--defaults-extra-file=$options", '--single-transaction', '--quick', '--no-tablespaces', '--triggers', '--hex-blob', '--default-character-set=utf8mb4', '--set-gtid-purged=OFF', config('DB_NAME')], null, $dump);
         fclose($dump);
         unlink($options);
+        // Without the TRIGGER right mysqldump leaves the triggers out and says nothing.
+        require_triggers(dumped_triggers("$work/database.sql"), 'The backup account needs the TRIGGER right on the database.');
         $files = [];
         foreach (rows('SELECT storage_key, sha256 FROM document_files ORDER BY id') as $f) {
             $path = document_path($f['storage_key']);
@@ -221,6 +246,7 @@ function restore_backup(string $file, string $database, string $storage, string 
                 throw new RuntimeException("Table $table has $now rows instead of $count.");
             }
         }
+        require_triggers($pdo->query('SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema = DATABASE()')->fetchAll(PDO::FETCH_COLUMN), 'The restore account needs the TRIGGER right.');
         $done[] = array_sum($manifest['counts']) . ' rows in ' . count($manifest['counts']) . ' tables';
         mkdir("$storage/private", 02770);
         foreach (['quarantine', 'temp', 'logs'] as $d) {
