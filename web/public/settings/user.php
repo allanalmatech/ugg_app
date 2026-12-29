@@ -1,0 +1,105 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../../app/bootstrap.php';
+
+$actor = page_actor('users.view');
+$id = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
+$user = $id === '' ? null : find_user($actor, $id);
+if (!$user) {
+    require_permission($actor, 'users.manage');
+}
+$manage = can($actor, 'users.manage');
+$isSelf = $user && $user['public_id'] === $actor['public_id'];
+$values = $user ?? ['name' => '', 'login_identifier' => '', 'status' => 'active', 'row_version' => 1];
+$chosen = $user ? array_map('expiry_day', $user['role_grants']) : [];
+$error = null;
+$issued = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+        if (($_POST['action'] ?? '') === 'reset') {
+            $issued = $user ? admin_reset_password($actor, $user['public_id']) : null;
+            $values = $user = find_user($actor, $id);
+        } elseif ($user) {
+            update_user($actor, $user['public_id'], $_POST);
+            flash('success', 'Account saved.');
+            redirect('/settings/user.php?id=' . $user['public_id']);
+        } else {
+            [$newId, $password] = create_user($actor, $_POST);
+            // Kept in the session for one page view so that reloading cannot create a second account.
+            $_SESSION['issued_password'] = [$newId, $password];
+            redirect('/settings/user.php?id=' . $newId);
+        }
+    } catch (ValidationError | ConflictError $e) {
+        $error = $e;
+        http_response_code($e->status);
+        foreach (['name', 'login_identifier', 'status', 'row_version'] as $field) {
+            $values[$field] = is_string($_POST[$field] ?? null) ? $_POST[$field] : $values[$field];
+        }
+        if (!$isSelf) {
+            $chosen = [];
+            foreach (is_array($_POST['roles'] ?? null) ? array_filter($_POST['roles'], 'is_string') : [] as $code) {
+                $day = is_array($_POST['expires'] ?? null) ? ($_POST['expires'][$code] ?? '') : '';
+                $chosen[$code] = is_string($day) ? $day : '';
+            }
+        }
+    }
+}
+if (isset($_SESSION['issued_password'])) {
+    if ($_SESSION['issued_password'][0] === $id) {
+        $issued = $_SESSION['issued_password'][1];
+    }
+    unset($_SESSION['issued_password']);
+}
+$fields = $error?->fields ?? [];
+$lock = $manage ? [] : ['disabled' => true];
+page_start($actor, $user ? $user['name'] : 'Add account', 'settings', 'users');
+error_summary($error);
+?>
+<?php if ($issued !== null): ?>
+<div class="notice notice-success" role="status">
+  <p><strong>Temporary password:</strong> <code class="secret"><?= e($issued) ?></code></p>
+  <p>Give it to <?= e($user['name']) ?> privately. It is shown only once, works for <?= TEMP_PASSWORD_DAYS ?> days, and must be changed at first sign-in.</p>
+</div>
+<?php endif ?>
+<section class="card">
+  <form method="post">
+    <?= csrf_field() ?>
+    <input type="hidden" name="row_version" value="<?= e($values['row_version']) ?>">
+    <div class="form-grid">
+      <?= field('name', 'Full name', $values['name'], $fields, ['required' => true, 'maxlength' => 120, 'autocomplete' => 'off'] + $lock) ?>
+      <?= field('login_identifier', 'Sign-in name', $values['login_identifier'], $fields, ['required' => true, 'maxlength' => 100, 'autocomplete' => 'off', 'autocapitalize' => 'none', 'spellcheck' => 'false'] + $lock, 'A username, email address or phone number.') ?>
+    </div>
+    <?php $lockAccess = !$manage || $isSelf ? ' disabled' : ''; ?>
+    <fieldset<?= isset($fields['roles']) ? ' aria-describedby="f-roles-error"' : '' ?>>
+      <legend>Roles</legend>
+      <?php if ($isSelf && $manage): ?><p class="hint">You cannot change your own roles or status. Another administrator can.</p><?php endif ?>
+      <?= field_error('roles', $fields) ?>
+      <?php foreach (all_roles() as $role): $code = $role['code']; ?>
+      <div class="role-row">
+        <label class="check"><input type="checkbox" name="roles[]" value="<?= e($code) ?>"<?= isset($chosen[$code]) ? ' checked' : '' ?><?= $lockAccess ?>>
+          <span><strong><?= e($role['name']) ?></strong><br><span class="muted"><?= e($role['description']) ?></span></span></label>
+        <?php if (!$role['is_protected']): ?>
+        <div class="field"><label for="x-<?= e($code) ?>"><span class="visually-hidden"><?= e($role['name']) ?>: </span>Last day of access<?= $role['requires_expiry'] ? '' : ' (optional)' ?></label>
+          <input id="x-<?= e($code) ?>" type="date" name="expires[<?= e($code) ?>]" value="<?= e($chosen[$code] ?? '') ?>"<?= $lockAccess ?>></div>
+        <?php endif ?>
+      </div>
+      <?php endforeach ?>
+    </fieldset>
+    <?php if ($user): ?>
+    <div class="field"><label for="f-status">Status</label>
+      <select id="f-status" name="status"<?= $lockAccess ?>>
+        <option value="active"<?= $values['status'] === 'active' ? ' selected' : '' ?>>Active</option>
+        <option value="disabled"<?= $values['status'] === 'disabled' ? ' selected' : '' ?>>Disabled (cannot sign in, history is kept)</option>
+      </select><?= field_error('status', $fields) ?></div>
+    <?php endif ?>
+    <?php if ($manage): ?><button class="button"><?= $user ? 'Save account' : 'Create account' ?></button><?php endif ?>
+  </form>
+</section>
+<?php if ($user && $manage && !$isSelf && $user['status'] === 'active'): ?>
+<section class="card">
+  <h2>Reset password</h2>
+  <p>This signs <?= e($user['name']) ?> out everywhere and issues a new temporary password.</p>
+  <form method="post" data-confirm="Press again to reset"><?= csrf_field() ?><input type="hidden" name="action" value="reset"><button class="button button-danger">Reset password</button></form>
+</section>
+<?php endif ?>
+<?php page_end($actor, 'settings');

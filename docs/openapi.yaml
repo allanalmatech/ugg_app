@@ -1,0 +1,199 @@
+openapi: 3.1.0
+info:
+  title: UGG records API
+  version: 0.1.0
+  description: Every response carries ok, request_id and server_time. Money will be sent as text. Times are UTC unless they carry an offset.
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+paths:
+  /auth/login:
+    post:
+      summary: Sign in on a device
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [login_identifier, password]
+              properties:
+                login_identifier: { type: string }
+                password: { type: string }
+                device_label: { type: string, maxLength: 80 }
+      responses:
+        '200': { $ref: '#/components/responses/SignedIn' }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/refresh:
+    post:
+      summary: Swap a refresh token for a new pair
+      description: Each refresh token works once. Using an old one again signs that device out.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [refresh_token], properties: { refresh_token: { type: string } } }
+      responses:
+        '200':
+          description: New tokens
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - { type: object, properties: { data: { $ref: '#/components/schemas/Tokens' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      summary: Sign this device out
+      responses:
+        '200':
+          description: Signed out
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - { type: object, properties: { data: { type: object, properties: { signed_out: { const: true } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/password:
+    post:
+      summary: Change own password
+      description: Signs out every other session and device and returns new tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 12 }
+                device_label: { type: string, maxLength: 80 }
+      responses:
+        '200': { $ref: '#/components/responses/SignedIn' }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/me:
+    get:
+      summary: The signed-in user, roles and permissions
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - { type: object, properties: { data: { type: object, properties: { user: { $ref: '#/components/schemas/User' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /dashboard:
+    get:
+      summary: Overview, limited to what the caller may see
+      responses:
+        '200':
+          description: accounts needs users.view; recent_activity needs audit.view
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - { type: object, properties: { data: { $ref: '#/components/schemas/Dashboard' } } }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  responses:
+    SignedIn:
+      description: Tokens and user. Access lasts 15 minutes, refresh 30 days.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - type: object
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/Tokens'
+                      - { type: object, properties: { user: { $ref: '#/components/schemas/User' } } }
+    Error:
+      description: >-
+        400 INVALID_REQUEST, 401 UNAUTHENTICATED, INVALID_LOGIN, INVALID_TOKEN or TEMP_PASSWORD_EXPIRED,
+        403 FORBIDDEN, PASSWORD_CHANGE_REQUIRED or HTTPS_REQUIRED, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED,
+        409 CONFLICT, 413 TOO_LARGE, 422 VALIDATION_ERROR, 429 RATE_LIMITED (see Retry-After), 500 SERVER_ERROR
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok, request_id, server_time, error]
+            properties:
+              ok: { const: false }
+              request_id: { type: string }
+              server_time: { type: string, format: date-time }
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  fields: { type: object, additionalProperties: { type: string } }
+  schemas:
+    Envelope:
+      type: object
+      required: [ok, request_id, server_time, data]
+      properties:
+        ok: { const: true }
+        request_id: { type: string }
+        server_time: { type: string, format: date-time }
+    Tokens:
+      type: object
+      required: [access_token, access_expires_at, refresh_token, refresh_expires_at]
+      properties:
+        access_token: { type: string }
+        access_expires_at: { type: string, format: date-time }
+        refresh_token: { type: string }
+        refresh_expires_at: { type: string, format: date-time }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        must_change_password: { type: boolean }
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              name: { type: string }
+              expires_at: { type: [string, 'null'], format: date-time }
+        permissions: { type: array, items: { type: string } }
+    Dashboard:
+      type: object
+      required: [as_of, group_name, next_usual_sitting]
+      properties:
+        as_of: { type: string, format: date-time }
+        group_name: { type: string }
+        next_usual_sitting:
+          type: object
+          description: Worked out from the group's usual day. It is not a meeting record.
+          properties:
+            starts_at: { type: string, format: date-time }
+            venue: { type: string }
+            basis: { const: group_rule }
+        accounts:
+          type: object
+          properties: { active: { type: integer }, disabled: { type: integer }, awaiting_password: { type: integer } }
+        recent_activity:
+          type: array
+          items:
+            type: object
+            properties:
+              time: { type: string, format: date-time }
+              action: { type: string }
+              description: { type: string }
+              actor: { type: [string, 'null'] }

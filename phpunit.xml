@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="web/tests/bootstrap.php" colors="false" failOnWarning="true" failOnRisky="true" cacheDirectory=".phpunit.cache">
+  <testsuites>
+    <testsuite name="Unit"><directory>web/tests/Unit</directory></testsuite>
+    <testsuite name="Integration"><directory>web/tests/Integration</directory></testsuite>
+    <testsuite name="Http"><directory>web/tests/Http</directory></testsuite>
+  </testsuites>
+</phpunit>
