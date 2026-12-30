@@ -3,6 +3,15 @@ declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 
 $actor = page_actor();
-page_start($actor, 'More', 'more');
-echo '<ul class="big-links">' . implode('', array_map(fn ($m) => '<li><a href="' . e($m[1]) . '">' . e($m[0]) . '</a></li>', [...array_values(main_menu($actor)), ['Search', '/search.php'], ['Notices', '/notifications.php'], ['My account', '/account/index.php']])) . '</ul>';
+page_start($actor, 'Menu', 'more');
+$menu = main_menu($actor);
+echo '<nav class="menu-page" aria-label="All pages">';
+foreach (menu_groups($menu) as $group => $items) {
+    echo '<div>' . ($group === '' ? '' : '<h2>' . e($group) . '</h2>');
+    foreach ($items as $item) {
+        echo '<section class="card"><a class="menu-section" href="' . e($item['url']) . '">' . icon($item['icon']) . '<span>' . e($item['label']) . '</span></a>' . (count($item['pages']) > 1 ? page_links($item['pages'], '') : '') . '</section>';
+    }
+    echo '</div>';
+}
+echo '</nav>';
 page_end($actor, 'more');

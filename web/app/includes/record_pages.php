@@ -20,7 +20,7 @@ const RECORD_PAGES = [
     'waiver' => ['/treasury/waivers.php', '/treasury/waiver.php', 'Waivers'],
     'allocation' => ['/treasury/allocations.php', '/treasury/allocation.php', 'Use of credit'],
     'reversal' => ['/treasury/reversals.php', '/treasury/reversal.php', 'Reversals'],
-    'account' => ['/accounts/list.php', '/accounts/account.php', 'Accounts'],
+    'account' => ['/accounts/list.php', '/accounts/account.php', 'All accounts'],
     'transfer' => ['/accounts/transfers.php', '/accounts/transfer.php', 'Transfers'],
     'statement' => ['/accounts/statements.php', '/accounts/statement.php', 'Statements'],
     'reconciliation' => ['/accounts/reconciliations.php', '/accounts/reconciliation.php', 'Reconciliations'],
@@ -45,7 +45,7 @@ function show_field(array $field, mixed $value): string
     return match (true) {
         str_starts_with($field['type'], 'ref:') => reference_label(substr($field['type'], 4), $value)['label'] ?? '',
         $field['type'] === 'money' => $value === null ? '' : show_money($value), $field['type'] === 'date' => show_date($value), $field['type'] === 'time' => substr((string) $value, 0, 5),
-        $field['type'] === 'bool' => $value ? 'Yes' : 'No', $field['type'] === 'select' => $field['options'][$value] ?? '', default => (string) $value,
+        $field['type'] === 'bool' => $value ? 'Yes' : 'No', $field['type'] === 'select' => $field['options'][(string) $value] ?? '', default => (string) $value,
     };
 }
 
@@ -76,6 +76,11 @@ function is_money_column(array $def, string $column): bool
     return in_array($column, ['difference'], true) || in_array($column, array_column(array_filter($def['fields'], fn ($f) => $f['type'] === 'money'), 'name'), true);
 }
 
+function is_date_column(array $def, string $column): bool
+{
+    return in_array($column, array_column(array_filter($def['fields'], fn ($f) => $f['type'] === 'date'), 'name'), true);
+}
+
 // ---------------------------------------------------------------- list
 
 function record_list_page(string $type, ?callable $before = null): void
@@ -88,53 +93,56 @@ function record_list_page(string $type, ?callable $before = null): void
     }
     $page = page_number();
     $list = list_records($actor, $type, $filters, $page);
-    page_start($actor, $def['plural'], $def['section'], $type);
-    if (isset($def['intro']) && can($actor, $def['view'])) {
-        echo '<p class="muted">' . e($def['intro']) . '</p>';
-    }
+    $list_url = RECORD_PAGES[$type][0];
+    $add = can($actor, $def['prepare']) && empty($def['internal']) ? link_button('Add ' . lcfirst($def['label']), RECORD_PAGES[$type][1], '', 'plus') : '';
+    page_start($actor, $def['plural'], $def['section'], $type, ['intro' => can($actor, $def['view']) ? $def['intro'] ?? '' : '', 'actions' => $add]);
     if ($before) {
         $before($actor);
     }
-    echo '<div class="toolbar"><form method="get" class="filters" role="search">';
-    if (!empty($def['search'])) {
-        echo '<div class="field"><label for="q">Search</label><input id="q" name="q" type="search" value="' . e($filters['q']) . '"></div>';
-    }
-    if (has_workflow($def) && can($actor, $def['view'])) {
-        echo '<div class="field"><label for="status">Status</label><select id="status" name="status"><option value="">All</option>';
-        foreach (STATUS_LABELS as $value => $label) {
-            echo '<option value="' . $value . '"' . ($value === $filters['status'] ? ' selected' : '') . '>' . $label . '</option>';
-        }
-        echo '</select></div>';
-    }
-    if (isset($def['date'])) {
-        echo '<div class="field"><label for="date_from">From</label><input id="date_from" type="date" name="date_from" value="' . e($filters['date_from']) . '"></div><div class="field"><label for="date_to">To</label><input id="date_to" type="date" name="date_to" value="' . e($filters['date_to']) . '"></div>';
-    }
-    echo ($filters['sort'] !== '' ? '<input type="hidden" name="sort" value="' . e($filters['sort']) . '">' : '') . '<button class="button button-quiet">Filter</button></form>';
-    if (can($actor, $def['prepare']) && empty($def['internal'])) {
-        echo '<a class="button" href="' . e(RECORD_PAGES[$type][1]) . '">Add ' . e(lcfirst($def['label'])) . '</a>';
-    }
-    echo '</div><section class="card">';
-    if (!$list['items']) {
-        echo '<p>Nothing here yet.</p>';
-    } else {
-        echo '<div class="table-wrap"><table><thead><tr><th scope="col">' . e($def['label']) . '</th>';
+    $filtered = array_filter(array_diff_key($filters, ['sort' => 1]), fn ($v) => $v !== '') !== [];
+    if ($list['items'] || $filtered || $page > 1) {
+        $workflow = has_workflow($def) && can($actor, $def['view']);
+        $sorts = ['' => 'Usual order'];
         foreach ($def['columns'] as $c) {
-            $sorted = ltrim($filters['sort'], '-') === $c ? ($filters['sort'][0] === '-' ? 'descending' : 'ascending') : '';
-            $link = '?' . http_build_query(array_filter(['sort' => $sorted === 'ascending' ? "-$c" : $c] + $filters, fn ($v) => $v !== ''));
-            echo '<th scope="col"' . (is_money_column($def, $c) ? ' class="number"' : '') . ($sorted !== '' ? ' aria-sort="' . $sorted . '"' : '') . '><a href="' . e($link) . '">' . e(column_label($def, $c)) . ($sorted === '' ? '' : ($sorted === 'ascending' ? ' ▲' : ' ▼')) . '</a></th>';
+            $sorts += [$c => column_label($def, $c) . ', ascending', "-$c" => column_label($def, $c) . ', descending'];
         }
-        echo (has_workflow($def) ? '<th scope="col">Status</th>' : '') . '</tr></thead><tbody>';
-        foreach ($list['items'] as $r) {
-            echo '<tr><th scope="row"><a href="' . e(record_url($type, $r['public_id'])) . '">' . e(mb_strimwidth(record_title($type, $r), 0, 90, '…')) . '</a></th>';
-            foreach ($def['columns'] as $c) {
-                echo '<td' . (is_money_column($def, $c) ? ' class="number"' : '') . '>' . e(show_column($def, $c, $r)) . '</td>';
-            }
-            echo (has_workflow($def) ? '<td>' . status_badge($r['status']) . '</td>' : '') . '</tr>';
-        }
-        echo '</tbody></table></div>';
+        // Column headings sort on a wide screen; cards on a phone have none, so the choice is repeated here.
+        echo filter_bar((empty($def['search']) ? '' : filter_field('q', 'Search', $filters['q'], 'search'))
+            . ($workflow ? select_field('status', 'Status', ['' => 'All'] + STATUS_LABELS, $filters['status']) : '')
+            . (isset($def['date']) ? filter_field('date_from', 'From', $filters['date_from']) . filter_field('date_to', 'To', $filters['date_to']) : '')
+            . select_field('sort', 'Sort by', $sorts, $filters['sort'], 'narrow-only')
+            . implode('', array_map(fn ($c) => $filters[$c] === '' ? '' : '<input type="hidden" name="' . e($c) . '" value="' . e($filters[$c]) . '">', array_keys($def['filters'] ?? []))), $filtered, $list_url);
+    }
+    echo '<section class="card card-table">';
+    if (!$list['items']) {
+        echo $filtered ? empty_state('Nothing matches', 'Change the filters or clear them.', link_button('Clear the filters', $list_url, 'quiet'), 'search')
+            : empty_state('Nothing here yet', $add === '' ? '' : 'What you add appears here.');
+    } else {
+        echo data_table(record_table_columns($def, $filters), array_map(fn ($r) => record_table_row($type, $def, $r), $list['items']), ['caption' => $def['plural']]);
     }
     echo pagination($page, $list['pages'], $filters) . '</section>';
     page_end($actor, $def['section']);
+}
+
+function record_table_columns(array $def, array $filters): array
+{
+    $columns = [$def['label']];
+    foreach ($def['columns'] as $c) {
+        $sorted = ltrim($filters['sort'], '-') === $c ? ($filters['sort'][0] === '-' ? 'descending' : 'ascending') : '';
+        $link = '?' . http_build_query(array_filter(['sort' => $sorted === 'ascending' ? "-$c" : $c] + $filters, fn ($v) => $v !== ''));
+        $columns[] = [column_label($def, $c), is_money_column($def, $c) ? 'number' : (is_date_column($def, $c) ? 'nowrap' : ''), $link, $sorted];
+    }
+    return has_workflow($def) ? [...$columns, 'Status'] : $columns;
+}
+
+/** @return list<string> cells of trusted markup */
+function record_table_row(string $type, array $def, array $record): array
+{
+    $cells = ['<a href="' . e(record_url($type, $record['public_id'])) . '">' . e(mb_strimwidth(record_title($type, $record), 0, 90, '…')) . '</a>'];
+    foreach ($def['columns'] as $c) {
+        $cells[] = e(show_column($def, $c, $record));
+    }
+    return has_workflow($def) ? [...$cells, status_badge($record['status'])] : $cells;
 }
 
 // ---------------------------------------------------------------- form
@@ -187,11 +195,11 @@ function render_fields(array $actor, array $fields, array $values, array $errors
         $name = $f['name'];
         $wide = in_array($f['type'], ['textarea'], true) || ($f['max'] ?? 0) >= 300;
         $described = trim((isset($f['hint']) ? "f-$name-hint " : '') . (isset($errors[$name]) ? "f-$name-error" : ''));
-        echo '<div class="field' . ($wide ? ' wide' : '') . '"><label for="f-' . e($name) . '">' . e($f['label']) . (empty($f['required']) ? ' <span class="muted">(' . (isset($f['upload']) ? 'can wait until you submit' : 'optional') . ')</span>' : '') . '</label>'
+        echo '<div class="field' . ($wide ? ' wide' : '') . ($f['type'] === 'bool' ? ' field-bool' : '') . '"><label for="f-' . e($name) . '">' . e($f['label']) . (empty($f['required']) ? ' <span class="optional">(' . (isset($f['upload']) ? 'can wait until you submit' : 'optional') . ')</span>' : '') . '</label>'
             . (isset($f['hint']) ? '<p class="hint" id="f-' . e($name) . '-hint">' . e($f['hint']) . '</p>' : '')
             . field_input($actor, $f, $name, "f-$name", $values[$name] ?? $f['default'] ?? '', isset($errors[$name]), $described);
         if (isset($f['upload']) && can($actor, 'documents.upload')) {
-            echo '<label class="hint" for="u-' . e($name) . '">or add a new file (PDF, DOCX, JPG, PNG, WEBP, TXT)</label><input id="u-' . e($name) . '" type="file" name="' . e($name) . '__file" accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,.txt">';
+            echo '<label class="or-file" for="u-' . e($name) . '">or add a new file (PDF, DOCX, JPG, PNG, WEBP, TXT)</label><input id="u-' . e($name) . '" type="file" name="' . e($name) . '__file" accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,.txt">';
         }
         echo field_error($name, $errors) . '</div>';
     }
@@ -208,7 +216,7 @@ function render_line_inputs(array $actor, string $name, array $line, array $rows
         // Each cell is named for screen readers by its column.
         return preg_replace_callback('/<td data-label="([^"]*)">(.*?)(<select|<textarea|<input(?! type="hidden"))/s', fn ($m) => "<td data-label=\"$m[1]\">$m[2]$m[3] aria-label=\"$m[1]\"", $html . '</tr>');
     };
-    echo '<fieldset><legend>' . e($line['label']) . '</legend>' . field_error("lines.$name", $errors) . '<div class="table-wrap"><table class="lines"><thead><tr>';
+    echo '<fieldset><legend>' . e($line['label']) . '</legend>' . field_error("lines.$name", $errors) . '<div class="table-wrap table-' . (count($line['fields']) <= 3 ? 'few' : (count($line['fields']) <= 5 ? 'some' : 'lots')) . '"><table class="lines"><thead><tr>';
     foreach ($line['fields'] as $f) {
         echo '<th scope="col">' . e($f['label']) . '</th>';
     }
@@ -220,7 +228,7 @@ function render_line_inputs(array $actor, string $name, array $line, array $rows
     }
     echo '</tbody></table></div>';
     if (empty($line['prefilled'])) {
-        echo '<template>' . $row('__i__', []) . '</template><button type="button" class="button button-quiet" data-add-row="' . e($name) . '" hidden>Add a row</button> <span class="hint">Rows left empty are ignored.</span>';
+        echo '<template>' . $row('__i__', []) . '</template>' . button('Add a row', 'quiet', 'plus', ['type' => 'button', 'data-add-row' => $name, 'hidden' => true]) . ' <span class="hint">Rows left empty are ignored.</span>';
     }
     echo '</fieldset>';
 }
@@ -243,14 +251,9 @@ function render_record_form(array $actor, string $type, ?array $record, array $v
 {
     $def = record_type($type);
     $errors = $error->fields ?? [];
-    page_start($actor, $record ? 'Change ' . lcfirst($def['label']) . ': ' . record_title($type, $record) : 'Add ' . lcfirst($def['label']), $def['section'], $type);
-    if (isset($def['intro'])) {
-        echo '<p class="muted">' . e($def['intro']) . '</p>';
-    }
-    if ($error) {
-        $loose = array_diff_key($errors, array_flip([...array_column($def['fields'], 'name'), ...array_map(fn ($n) => "lines.$n", array_keys($def['lines'] ?? []))]));
-        echo '<div class="notice notice-error" role="alert"><p>' . e($error->getMessage()) . '</p>' . ($loose ? '<p>' . e(implode(' ', $loose)) . '</p>' : '') . '</div>';
-    }
+    $back = $record ? [record_title($type, $record), record_url($type, $record['public_id'])] : [$def['plural'], RECORD_PAGES[$type][0]];
+    page_start($actor, ($record ? 'Change ' : 'Add ') . lcfirst($def['label']), $def['section'], $type, ['back' => $back, 'intro' => $def['intro'] ?? '']);
+    error_summary($error, array_diff_key($errors, array_flip([...array_column($def['fields'], 'name'), ...array_map(fn ($n) => "lines.$n", array_keys($def['lines'] ?? []))])));
     echo '<section class="card"><form method="post" enctype="multipart/form-data">' . csrf_field() . '<input type="hidden" name="idempotency_key" value="' . e($key) . '">' . ($record ? '<input type="hidden" name="row_version" value="' . e($values['row_version'] ?? $record['row_version']) . '">' : '');
     render_fields($actor, $def['fields'], $values, $errors);
     foreach ($def['lines'] ?? [] as $name => $line) {
@@ -259,7 +262,7 @@ function render_record_form(array $actor, string $type, ?array $record, array $v
     if ($type === 'statement') {
         echo '<div class="field"><label for="csv">or read the lines from a CSV file</label><p class="hint">Columns: Date, Description, Reference, Money out, Money in. The file replaces the lines above.</p><input id="csv" type="file" name="csv" accept=".csv,text/csv">' . field_error('csv', $errors) . '</div>';
     }
-    echo '<button class="button">Save' . (has_workflow($def) ? ' draft' : '') . '</button> <a class="button button-quiet" href="' . e($record ? record_url($type, $record['public_id']) : RECORD_PAGES[$type][0]) . '">Cancel</a></form></section>';
+    echo '<div class="form-actions">' . button(has_workflow($def) ? 'Save draft' : 'Save', '', 'check') . link_button('Cancel', $back[1], 'quiet') . '</div></form></section>';
     page_end($actor, $def['section']);
 }
 
@@ -382,90 +385,104 @@ function render_record(array $actor, string $type, array $record, ?AppError $err
     $def = record_type($type);
     $actions = record_actions($actor, $type, $record);
     $full = can($actor, $def['view']);
-    page_start($actor, record_title($type, $record), $def['section'], $type);
-    if ($error) {
-        echo '<div class="notice notice-error" role="alert"><p>' . e($error->getMessage()) . '</p>' . ($error->fields && !str_contains($error->getMessage(), (string) reset($error->fields)) ? '<p>' . e(implode(' ', $error->fields)) . '</p>' : '') . '</div>';
+    $url = record_url($type, $record['public_id']);
+    page_start($actor, record_title($type, $record), $def['section'], $type, [
+        'back' => [$def['plural'], RECORD_PAGES[$type][0]],
+        'status' => has_workflow($def) ? status_badge($record['status']) . (empty($def['publish']) ? '' : ($record['published'] ? badge('Published to members', 'good') : badge('Officers only'))) : '',
+        'actions' => $actions['edit'] && empty($def['internal']) ? link_button('Change', "$url&edit=1", 'quiet', 'pencil') : '',
+    ]);
+    error_summary($error, $error && $error->fields && !str_contains($error->getMessage(), (string) reset($error->fields)) ? $error->fields : []);
+    $flags = json_decode($record['review_flags'] ?? '[]', true);
+    if ($flags) {
+        echo notice('info', '<p><strong>Needs attention</strong></p><ul>' . implode('', array_map(fn ($x) => '<li>' . e($x) . '</li>', $flags)) . '</ul>');
     }
-    if (has_workflow($def)) {
-        echo '<p>' . status_badge($record['status']) . (!empty($def['publish']) ? ' ' . ($record['published'] ? badge('Published to members', 'good') : badge('Officers only')) : '') . '</p>';
-    }
-    echo '<section class="card"><dl class="details">';
+    render_decisions($type, $record, $actions);
+    $details = [];
     foreach ($def['fields'] as $f) {
         $document = $f['type'] === 'ref:document' ? visible_document($actor, $record[$f['name']]) : null;
         if ((!empty($f['private']) && !$full) || ($text = $document['label'] ?? show_field($f, $record[$f['name']])) === '') {
             continue;
         }
-        $shown = isset($document['id']) ? '<a href="' . e(record_url('document', $document['id'])) . '">' . e($text) . '</a>' : nl2br(e($text));
-        echo '<dt>' . e($f['label']) . '</dt><dd>' . $shown . '</dd>';
+        $details[$f['label']] = isset($document['id']) ? '<a href="' . e(record_url('document', $document['id'])) . '">' . e($text) . '</a>' : nl2br(e($text));
     }
-    echo '</dl>';
-    $flags = json_decode($record['review_flags'] ?? '[]', true);
-    if ($flags) {
-        echo '<div class="notice notice-info"><strong>Needs attention</strong><ul>' . implode('', array_map(fn ($x) => '<li>' . e($x) . '</li>', $flags)) . '</ul></div>';
-    }
-    if ($actions['edit'] && empty($def['internal'])) {
-        echo '<a class="button' . (($actions['submit'] ?? false) ? ' button-quiet' : '') . '" href="' . e(record_url($type, $record['public_id'])) . '&amp;edit=1">Change</a>';
-    }
-    echo '</section>';
+    echo card('Details', details_list($details));
     foreach ($def['lines'] ?? [] as $name => $line) {
-        if ((!empty($line['private']) && !$full) || !$record['lines'][$name]) {
-            continue;
+        if ((empty($line['private']) || $full) && $record['lines'][$name]) {
+            echo card($line['label'], record_lines_table($line, $record['lines'][$name]), '', 'card-table');
         }
-        echo '<section class="card"><h2>' . e($line['label']) . '</h2><div class="table-wrap"><table><thead><tr>';
-        $money = array_filter($line['fields'], fn ($f) => $f['type'] === 'money' && $f['name'] !== 'share_value' && $f['name'] !== 'unit_amount');
-        foreach ($line['fields'] as $f) {
-            echo '<th scope="col"' . (in_array($f['type'], ['money', 'int'], true) ? ' class="number"' : '') . '>' . e($f['label']) . '</th>';
-        }
-        echo '</tr></thead><tbody>';
-        foreach ($record['lines'][$name] as $r) {
-            echo '<tr>' . implode('', array_map(fn ($f) => '<td' . (in_array($f['type'], ['money', 'int'], true) ? ' class="number"' : '') . '>' . e(show_field($f, $r[$f['name']])) . '</td>', $line['fields'])) . '</tr>';
-        }
-        if ($money && count($record['lines'][$name]) > 1) {
-            echo '<tr class="total">' . implode('', array_map(fn ($f, $i) => '<td' . (isset($money[$i]) ? ' class="number">' . e(show_money(sum_money(array_column($record['lines'][$name], $f['name'])))) : '>' . ($i === 0 ? 'Total' : '')) . '</td>', $line['fields'], array_keys($line['fields']))) . '</tr>';
-        }
-        echo '</tbody></table></div></section>';
     }
     if ($panels) {
         $panels($actor, $record, $actions);
     }
-    render_decisions($type, $record, $actions);
+    echo '<div class="columns">';
     if ($full && $type !== 'import_batch') {
-        $documents = linked_documents($actor, $type, $record);
-        echo '<section class="card"><h2>Other documents</h2>';
-        echo $documents ? '<ul class="plain-list">' . implode('', array_map(fn ($d) => '<li><a href="' . e(record_url('document', $d['public_id'])) . '">' . e("{$d['doc_code']} {$d['title']}") . '</a></li>', $documents)) . '</ul>' : '<p class="muted">None linked.</p>';
-        if (can($actor, 'documents.upload')) {
-            echo '<form method="post" class="filters">' . csrf_field() . '<input type="hidden" name="action" value="link"><div class="field"><label for="link">Link a document</label>' . field_input($actor, ['name' => 'document', 'type' => 'ref:document'], 'document', 'link', '', false) . '</div><button class="button button-quiet">Link</button> <a class="button button-quiet" href="/documents/upload.php' . ($type === 'meeting' ? '?meeting=' . e($record['public_id']) : '') . '">Upload</a></form>';
-        }
-        echo '</section>';
+        render_linked_documents($actor, $type, $record);
     }
     if ($full && has_workflow($def) && ($history = record_history($type, $record))) {
-        echo '<section class="card"><h2>History</h2><ul class="activity">';
-        foreach ($history as $h) {
-            echo '<li><span>' . e(ucfirst($h['decision'])) . ($h['reason'] !== '' ? ': ' . e($h['reason']) : '') . '</span><span class="muted">' . e($h['name']) . ', ' . e(local_time($h['decided_at'])) . '</span></li>';
-        }
-        echo '</ul></section>';
+        echo card('History', row_list(array_map(fn ($h) => [e(ucfirst($h['decision'])) . ($h['reason'] !== '' ? ': ' . e($h['reason']) : ''), e($h['name']) . '<br>' . e(local_time($h['decided_at']))], $history)));
     }
+    echo '</div>';
+    render_reversal($type, $record, $actions);
     page_end($actor, $def['section']);
 }
 
+/** The lines of a record, with a total under each money column. */
+function record_lines_table(array $line, array $rows): string
+{
+    $right = fn (array $f) => in_array($f['type'], ['money', 'int'], true);
+    $total = null;
+    $money = array_filter($line['fields'], fn ($f) => $f['type'] === 'money' && $f['name'] !== 'share_value' && $f['name'] !== 'unit_amount');
+    if ($money && count($rows) > 1) {
+        $total = array_map(fn ($f, $i) => isset($money[$i]) ? e(show_money(sum_money(array_column($rows, $f['name'])))) : ($i === 0 ? 'Total' : ''), $line['fields'], array_keys($line['fields']));
+    }
+    return data_table(array_map(fn ($f) => [$f['label'], $right($f) ? 'number' : ($f['type'] === 'date' ? 'nowrap' : '')], $line['fields']),
+        array_map(fn ($r) => array_map(fn ($f) => e(show_field($f, $r[$f['name']])), $line['fields']), $rows), ['caption' => $line['label'], 'total' => $total]);
+}
+
+function render_linked_documents(array $actor, string $type, array $record): void
+{
+    $documents = linked_documents($actor, $type, $record);
+    $html = $documents ? row_list(array_map(fn ($d) => ['<a href="' . e(record_url('document', $d['public_id'])) . '">' . e("{$d['doc_code']} {$d['title']}") . '</a>'], $documents)) : '<p class="muted">None linked.</p>';
+    if (can($actor, 'documents.upload')) {
+        $html .= '<form method="post" class="inline-form">' . csrf_field() . '<input type="hidden" name="action" value="link"><div class="field"><label for="link">Link a document</label>' . field_input($actor, ['name' => 'document', 'type' => 'ref:document'], 'document', 'link', '', false) . '</div>'
+            . button('Link', 'quiet', 'link') . link_button('Upload', '/documents/upload.php' . ($type === 'meeting' ? '?meeting=' . rawurlencode($record['public_id']) : ''), 'quiet', 'upload') . '</form>';
+    }
+    echo card('Other documents', $html);
+}
+
+/** The steps this person can take now. record_actions() has already decided which they are. */
 function render_decisions(string $type, array $record, array $actions): void
 {
-    $button = fn (string $action, string $label, string $class = '') => '<form method="post" class="inline">' . csrf_field() . '<input type="hidden" name="row_version" value="' . e($record['row_version']) . '"><button class="button ' . $class . '" name="action" value="' . $action . '">' . $label . '</button></form> ';
-    $html = '';
-    foreach (['submit' => ['Submit for review', ''], 'approve' => ['Approve', ''], 'withdraw' => ['Take back to draft', 'button-quiet'], 'publish' => ['Publish to members', ''], 'unpublish' => ['Stop publishing', 'button-quiet']] as $action => [$label, $class]) {
-        $html .= ($actions[$action] ?? false) ? $button($action, $label, $class) : '';
-    }
-    if ($actions['reject'] ?? false) {
-        $html .= '<form method="post" class="filters spaced">' . csrf_field() . '<input type="hidden" name="row_version" value="' . e($record['row_version']) . '"><div class="field"><label for="reason">What needs to change</label><input id="reason" name="reason" maxlength="500" required></div><button class="button button-danger" name="action" value="reject">Send back</button></form>';
-    }
-    if (($actions['reverse'] ?? false) && !(record_type($type)['automatic'] ?? fn () => false)($record)) {
-        $html .= '<details><summary>Reverse this record</summary><p>The original stays visible. An opposite entry is made after someone else approves.</p><form method="post" class="filters">' . csrf_field()
-            . '<div class="field"><label for="reversal_date">Reversal date</label><input id="reversal_date" type="date" name="reversal_date" value="' . e(today()) . '" required></div><div class="field"><label for="rreason">Reason</label><input id="rreason" name="reason" maxlength="500" required></div><button class="button button-danger" name="action" value="reverse">Ask for reversal</button></form></details>';
+    $can = fn (string $action) => $actions[$action] ?? false;
+    $version = csrf_field() . '<input type="hidden" name="row_version" value="' . e($record['row_version']) . '">';
+    $step = fn (string $action, string $label, string $tone, string $icon, array $confirm = []) => $can($action)
+        ? '<form method="post"' . attributes($confirm) . '>' . $version . button($label, $tone, $icon, ['name' => 'action', 'value' => $action]) . '</form>' : '';
+    $title = record_title($type, $record);
+    $html = $step('submit', 'Submit for review', '', 'send')
+        . $step('approve', 'Approve', '', 'check', confirm_attributes('Approve this record?', "$title. Approve it only if it agrees with the evidence.", 'Approve'))
+        . $step('withdraw', 'Take back to draft', 'quiet', 'undo-2')
+        . $step('publish', 'Publish to members', '', 'users', confirm_attributes('Publish to members?', "Every member who can sign in will be able to read: $title.", 'Publish'))
+        . $step('unpublish', 'Stop publishing', 'quiet', 'x');
+    $html = $html === '' ? '' : '<div class="steps">' . $html . '</div>';
+    if ($can('reject')) {
+        $html .= disclosure('Send back for changes', '<form method="post" class="inline-form">' . $version . '<div class="field"><label for="reason">What needs to change</label><input id="reason" name="reason" maxlength="500" required></div>' . button('Send back', 'danger', 'undo-2', ['name' => 'action', 'value' => 'reject']) . '</form>');
     }
     if ($html === '' && ($record['status'] ?? '') === 'submitted') {
         $html = '<p class="muted">Waiting for a decision by someone who did not prepare it.</p>';
     }
     if ($html !== '') {
-        echo '<section class="card"><h2>Next step</h2>' . $html . '</section>';
+        echo card($can('approve') ? 'Your decision' : 'Next step', $html, '', $can('approve') || $can('submit') ? 'card-attention' : '');
     }
+}
+
+/** Asking for a reversal comes last on the page: it is for mistakes, not a usual step. */
+function render_reversal(string $type, array $record, array $actions): void
+{
+    if (!($actions['reverse'] ?? false) || (record_type($type)['automatic'] ?? fn () => false)($record)) {
+        return;
+    }
+    $confirm = confirm_attributes('Ask for a reversal?', record_title($type, $record) . '. Someone else must approve before anything changes.', 'Ask for reversal', true);
+    echo card('If this record is wrong', disclosure('Reverse this record', '<p>The original stays visible. An opposite entry is made after someone else approves.</p><form method="post" class="inline-form"' . attributes($confirm) . '>' . csrf_field()
+        . '<div class="field"><label for="reversal_date">Reversal date</label><input id="reversal_date" type="date" name="reversal_date" value="' . e(today()) . '" required></div><div class="field"><label for="rreason">Reason</label><input id="rreason" name="reason" maxlength="500" required></div>'
+        . button('Ask for reversal', 'danger', 'undo-2', ['name' => 'action', 'value' => 'reverse']) . '</form>'));
 }

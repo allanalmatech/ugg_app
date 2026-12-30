@@ -4,7 +4,7 @@ declare(strict_types=1);
 foreach (['exceptions/exceptions', 'config/config', 'database/db', 'database/migrations', 'validation/validate', 'policies/access',
     'auth/login', 'auth/session', 'auth/tokens', 'domain/audit', 'domain/settings', 'domain/users', 'domain/health', 'domain/dashboard',
     'domain/money', 'domain/records', 'domain/members', 'domain/ledger', 'domain/financial_records', 'domain/accounts', 'domain/documents', 'domain/ocr', 'domain/reports', 'domain/imports', 'domain/backup',
-    'includes/http', 'includes/html', 'includes/layout', 'includes/record_pages', 'includes/api'] as $file) {
+    'includes/http', 'includes/html', 'includes/components', 'includes/layout', 'includes/record_pages', 'includes/api'] as $file) {
     require_once __DIR__ . "/$file.php";
 }
 
@@ -17,6 +17,10 @@ ini_set('zend.exception_ignore_args', '1');
 set_error_handler(function (int $level, string $message, string $file, int $line): bool {
     if (!(error_reporting() & $level)) {
         return false;
+    }
+    // A newer PHP may warn that library code uses something due for removal. The library still works, so only our own code is strict.
+    if ($level === E_DEPRECATED && str_starts_with($file, dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR)) {
+        return true;
     }
     throw new ErrorException($message, 0, $level, $file, $line);
 });
