@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const USER_COLUMNS = 'id, public_id, name, login_identifier, status, must_change_password, temp_password_expires_at, auth_version, last_login_at, row_version';
+const USER_COLUMNS = 'id, public_id, member_id, name, login_identifier, status, must_change_password, temp_password_expires_at, auth_version, last_login_at, row_version';
 
 /** Loads an active user with their current permissions, read fresh on every request. */
 function load_actor(int $userId): ?array

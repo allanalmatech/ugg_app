@@ -27,11 +27,6 @@ function csrf_field(): string
     return '<input type="hidden" name="csrf" value="' . e($_SESSION['csrf']) . '">';
 }
 
-function badge(string $text, string $tone = 'neutral'): string
-{
-    return '<span class="badge badge-' . e($tone) . '">' . e($text) . '</span>';
-}
-
 /** A labelled input. $attributes: raw attribute name => value (true for a bare attribute). */
 function field(string $name, string $label, mixed $value, array $errors = [], array $attributes = [], string $hint = ''): string
 {
@@ -57,14 +52,4 @@ function field(string $name, string $label, mixed $value, array $errors = [], ar
 function field_error(string $name, array $errors): string
 {
     return isset($errors[$name]) ? '<p class="field-error" id="f-' . e($name) . '-error">' . e($errors[$name]) . '</p>' : '';
-}
-
-function pagination(int $page, int $pages, array $query): string
-{
-    if ($pages <= 1) {
-        return '';
-    }
-    $link = fn (int $to, string $text) => '<a class="button button-quiet" href="?' . e(http_build_query(array_filter($query, fn ($v) => $v !== '') + ['page' => $to])) . '">' . $text . '</a>';
-    return '<nav class="pagination" aria-label="Pages">' . ($page > 1 ? $link($page - 1, 'Previous') : '')
-        . '<span>Page ' . $page . ' of ' . $pages . '</span>' . ($page < $pages ? $link($page + 1, 'Next') : '') . '</nav>';
 }

@@ -30,6 +30,7 @@ $settings = [
     'DB_NAME' => $value('DB_NAME', 'Database name', 'ugg'), 'DB_USER' => $value('DB_USER', 'Database user', 'ugg_app'),
     'DB_PASSWORD' => $value('DB_PASSWORD', 'Database password', null, true),
     'TRUSTED_PROXIES' => '', 'SESSION_IDLE_MINUTES' => '30', 'SESSION_ABSOLUTE_HOURS' => '12',
+    'BACKUP_DIR' => getenv('UGG_BACKUP_DIR') ?: '', 'BACKUP_KEY_FILE' => getenv('UGG_BACKUP_KEY_FILE') ?: '', 'BACKUP_DB_USER' => '', 'BACKUP_DB_PASSWORD' => '', 'OCR_LANGUAGE' => 'eng', 'VIRUS_SCAN_COMMAND' => '',
 ];
 // Try the connection before writing anything.
 new PDO("mysql:host={$settings['DB_HOST']};port={$settings['DB_PORT']};dbname={$settings['DB_NAME']}", $settings['DB_USER'], $settings['DB_PASSWORD'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);

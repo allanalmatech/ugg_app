@@ -16,6 +16,38 @@ function dashboard_summary(array $actor): array
             'basis' => 'group_rule',
         ],
     ];
+    $meeting = row("SELECT * FROM meetings WHERE state = 'scheduled' AND meeting_date >= ? ORDER BY meeting_date LIMIT 1", [today()]);
+    if ($meeting && can_open_type($actor, 'meeting')) {
+        $data['next_meeting'] = ['id' => $meeting['public_id'], 'date' => $meeting['meeting_date'], 'time' => substr($meeting['planned_time'], 0, 5), 'venue' => $meeting['venue']];
+    }
+    if (can($actor, 'members.view')) {
+        $active = members_on(today(), 'active');
+        $data['membership'] = ['active' => count($active), 'shares' => array_sum(array_column($active, 'shares'))];
+    }
+    if (can($actor, 'governance.view')) {
+        $last = row("SELECT * FROM meetings WHERE state = 'held' ORDER BY meeting_date DESC LIMIT 1");
+        if ($last) {
+            $data['last_meeting'] = ['id' => $last['public_id'], 'date' => $last['meeting_date'], 'checklist' => meeting_checklist($last)];
+        }
+        $data['governance'] = ['minutes_waiting' => (int) scalar("SELECT COUNT(*) FROM minutes WHERE status = 'submitted'"), 'open_actions' => (int) scalar("SELECT COUNT(*) FROM action_items WHERE state = 'open'"),
+            'overdue_actions' => (int) scalar("SELECT COUNT(*) FROM action_items WHERE state = 'open' AND due_date < ?", [today()])];
+    }
+    if (can($actor, 'finance.view')) {
+        $position = consolidated_position($actor, today());
+        $data['money'] = ['currency' => $position['currency'], 'as_of' => $position['cutoff'], 'verified_total' => $position['verified_total'], 'unverified_total' => $position['unverified_total'], 'accounts' => $position['accounts'],
+            'outstanding_from_members' => (string) scalar('SELECT COALESCE(SUM(open_amount), 0.00) FROM obligation_balances')];
+    } elseif ($actor['member_id'] !== null && can($actor, 'own.view')) {
+        $statement = member_statement($actor, reference_label('member', $actor['member_id'])['id']);
+        $data['own'] = ['member_id' => $statement['member']['id'], 'currency' => $statement['currency']] + $statement['totals'];
+    }
+    if (can($actor, 'documents.review')) {
+        $data['documents_to_check'] = (int) scalar("SELECT COUNT(*) FROM ocr_jobs WHERE state = 'needs_review'");
+    }
+    $queue = review_queue($actor, 10);
+    if ($queue) {
+        $data['review_queue'] = $queue;
+    }
+    $data['unread_notices'] = unread_count($actor);
     if (can($actor, 'users.view')) {
         $counts = row("SELECT COALESCE(SUM(status = 'active'), 0) AS active, COALESCE(SUM(status = 'disabled'), 0) AS disabled,
             COALESCE(SUM(status = 'active' AND must_change_password = 1), 0) AS awaiting_password FROM users");

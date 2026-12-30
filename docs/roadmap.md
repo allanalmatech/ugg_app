@@ -1,74 +1,42 @@
-# Implementation roadmap and acceptance criteria
+# Roadmap and acceptance
 
-Source: `SPECIFICATION.md`, Sections 14 to 18. One phase is built at a time. A phase is finished only when its acceptance list passes against a real database, with synthetic data only.
+Source: `SPECIFICATION.md`, Sections 14 to 18. "Built" means tested end to end against a real database with invented data.
 
-| Phase | Status |
+| Phase | Status | Still needed from the group |
+|---|---|---|
+| 0. Discovery | Written down | Answers to `decisions-pending.md`; list of old books and scans |
+| 1. Foundation | Built | Logo |
+| 2. Members and meetings | Built | |
+| 3. Documents and text reading | Built | Samples of handwritten minutes |
+| 4. Financial register | Built | |
+| 5. Accounts and reconciliation | Built | Chart of accounts and verified balances |
+| 6. Android app | Built; test and release files compile and sign. Not yet tried on a real phone | A test phone and the server address |
+| 7. Reports and import | Built | Real records and executive sign-off of the import |
+| 8. Production readiness | Backup, restore, clean install and guides done | Server, domain, release signing key, pilot |
+
+## Section 15, test and acceptance matrix
+
+| Requirement | Tested by |
 |---|---|
-| 0. Discovery | Written down; executive decisions still open (see `decisions-pending.md`) |
-| 1. Foundation | Built |
-| 2 to 8 | Not started |
+| Login and permissions | `AccountsTest`, `WebTest`, `RecordsWebTest` (every page for six roles) |
+| Effective-dated policy, admission evidence, monthly record, odd final meeting | `GovernanceTest`, `FinanceTest` |
+| Duplicates, partial allocations, fines and expenses, journal, transfer, unit trust, historical reference | `FinanceTest` |
+| Text reading, upload safety | `DocumentsTest` with printed, blank and damaged files. **Handwriting has not been tried on real samples** |
+| Mobile | `mobile/test`, and `mobile/test_live` against a real server. **Camera and Keystore have not been tried on a phone** |
+| Approval, concurrency | `FinanceTest`, `RecordsWebTest`, `AccountsTest` |
+| Reports | `ReportsTest` |
+| Website layout, keyboard, contrast | `ComponentsTest`, `InterfaceTest`, and `web/tests/browser/check.cjs` in Chromium. **Not yet tried on a real phone, in Safari or Firefox** |
+| Backup restoration | `BackupTest`, and by hand on a clean install |
+| Performance | By hand: 20,000 receipts and journal entries, 2,000 members, 5,000 documents. Lists under 0.05 s, reports under 0.2 s. Twelve photographed pages (35 MB) uploaded in 0.4 s and read in the background in 34 s |
 
-## Phase 0. Discovery
+## Known limits
 
-- [x] Roadmap, acceptance criteria and data dictionary written before code.
-- [x] Section 17 decisions listed, each with a safe default and the phase it blocks.
-- [ ] Executive has answered the decisions. This does not block Phase 1.
-- [ ] Inventory of old record sources (needs the group's books and scans; blocks Phase 7).
-- [ ] OCR tried on real handwritten minutes (needs samples; blocks the OCR engine choice in Phase 3).
-
-No separate wireframes were drawn. The working Phase 1 screens set the layout for later phases.
-
-## Phase 1. Foundation
-
-- [x] Direct PHP pages with shared functions; only `web/public` is reachable from the web.
-- [x] Versioned migrations that detect edited or half-applied files and refuse to run twice.
-- [x] Setup from the command line that cannot be reused once configured.
-- [x] Login with rate limiting, session timeouts, CSRF protection and forced change of temporary passwords.
-- [x] Permissions checked on the server for every page and API call; roles can overlap and can expire.
-- [x] Nobody can change their own roles or status, and the last administrator cannot be removed.
-- [x] Append-only audit history whose tampering can be detected.
-- [x] Group settings edited with conflict detection.
-- [x] Dashboard that shows only real information; modules appear in the menu when they work.
-- [x] API v1 login, token rotation, logout and dashboard, for the later Android app.
-
-## Phase 2. Membership and meetings
-
-- Member register with status and share history by effective date; former members stay visible.
-- Policy versions by effective date, linked to a resolution. March to August 2026 records keep their rates after the policy changes.
-- Meetings, attendance, late-fine recommendation that needs confirmation, minutes with revisions, resolutions, action items, activities.
-- A member sees only their own private record. Test this through pages and API.
-- A full synthetic meeting can be created, submitted, and approved by someone other than its preparer.
-
-## Phase 3. Document archive and OCR
-
-- Private storage, checksums, versions, links to records, authorized download.
-- Reject disguised executables, bad names, oversized files and unsafe DOCX archives.
-- OCR runs in the background; every result needs human review; failed and unreadable pages are shown as such.
-- Search covers approved text only, limited to what the reader may see.
-
-## Phase 4. Financial historical register
-
-- Cycles, cash-round records, recipients, obligations, assessments, receipts, allocations, fines, expenses, journal.
-- Amounts use exact decimals. Journal entries balance; posted entries are reversed, never edited.
-- Gross payout, retained savings and net payout stay distinct. The odd final meeting is recorded, not calculated.
-- Retrying or re-uploading cannot create a second receipt or posting. Preparers cannot approve their own entries.
-
-## Phase 5. Accounts and reconciliation
-
-- Statement entry and CSV import, matching, transfers in transit, valuations, consolidated position by cutoff date.
-- Transfers between accounts never raise income or total assets. Flows are never added to balances.
-
-## Phase 6. Flutter Android
-
-- Login, dashboard, authorized records, document capture, offline drafts, notifications.
-- A retry does not duplicate an upload; logout clears local data.
-
-## Phase 7. Reports and migration
-
-- PDF, CSV and DOCX exports that respect permissions and state their cutoff and source quality.
-- Staged import with row-level review. An opening balance and the transactions behind it are never both posted.
-
-## Phase 8. Production readiness
-
-- Encrypted backup and tested restore, security review, HTTPS deployment, signed APK, guides, pilot.
-- No real group data should be entered before the restore test passes.
+- With one Chairman there is one approver for most records. If they are away, records wait. See decision 5.
+- The approver may approve something that benefits them, such as their own waiver, if somebody else prepared it.
+- Savings kept from a payout settle the member's treasury obligation by themselves only if the assessment was approved before the cash round. Otherwise use "Use of credit".
+- One receipt can be applied to the same obligation once.
+- Reports show payments as applied up to today, also for earlier periods.
+- Accounts for people are managed on the website, not in the app.
+- Computer reading of handwriting is weak. Expect to type handwritten minutes.
+- There is no email or SMS. Notices appear inside the website and the app, when it is opened.
+- Not done: a test by an outside security specialist, a screen-reader test, MySQL 8.4.

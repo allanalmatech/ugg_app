@@ -110,6 +110,25 @@ function clean_user_fields(array $input, array &$errors): array
     return [$name, $login];
 }
 
+/** The member this account belongs to, if any. It decides which private records they see as a member. */
+function clean_member_link(array $input, array &$errors): ?int
+{
+    $id = $input['member'] ?? '';
+    if ($id === '' || $id === null) {
+        return null;
+    }
+    $member = is_string($id) ? reference_any_id('member', $id) : null;
+    if ($member === null) {
+        $errors['member'] = 'Choose a member from the list.';
+    }
+    return $member;
+}
+
+function duplicate_user_error(PDOException $e): ValidationError
+{
+    return new ValidationError(str_contains($e->getMessage(), 'uq_users_member') ? ['member' => 'Another account already belongs to this member.'] : ['login_identifier' => 'Another account already uses this sign-in name.']);
+}
+
 function save_role_grants(int $userId, array $grants, ?int $actorId): void
 {
     $ids = array_column(all_roles(), 'id', 'code');
@@ -129,21 +148,21 @@ function save_role_grants(int $userId, array $grants, ?int $actorId): void
 }
 
 /** Shared by the web form and the command line. Returns [public id, temporary password]. */
-function insert_user(string $name, string $login, array $grants, ?int $actorId): array
+function insert_user(string $name, string $login, array $grants, ?int $actorId, ?int $memberId = null): array
 {
     $password = temporary_password();
     $hash = hash_password($password);
     $publicId = uuid();
     try {
-        transaction(function () use ($publicId, $name, $login, $hash, $actorId, $grants) {
-            q('INSERT INTO users (public_id, name, login_identifier, password_hash, must_change_password, temp_password_expires_at, created_by) VALUES (?, ?, ?, ?, 1, ?, ?)',
-                [$publicId, $name, $login, $hash, utc_now(TEMP_PASSWORD_DAYS * 86400), $actorId]);
+        transaction(function () use ($publicId, $name, $login, $hash, $actorId, $grants, $memberId) {
+            q('INSERT INTO users (public_id, member_id, name, login_identifier, password_hash, must_change_password, temp_password_expires_at, created_by) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
+                [$publicId, $memberId, $name, $login, $hash, utc_now(TEMP_PASSWORD_DAYS * 86400), $actorId]);
             save_role_grants((int) db()->lastInsertId(), $grants, $actorId);
             audit('user.created', 'user', $publicId, ['roles' => $grants], $actorId);
         });
     } catch (PDOException $e) {
         if (is_duplicate_key($e)) {
-            throw new ValidationError(['login_identifier' => 'Another account already uses this sign-in name.']);
+            throw duplicate_user_error($e);
         }
         throw $e;
     }
@@ -156,10 +175,11 @@ function create_user(array $actor, array $input): array
     $errors = [];
     [$name, $login] = clean_user_fields($input, $errors);
     $grants = clean_role_grants($input, $errors);
+    $memberId = clean_member_link($input, $errors);
     if ($errors) {
         throw new ValidationError($errors);
     }
-    return insert_user($name, $login, $grants, (int) $actor['id']);
+    return insert_user($name, $login, $grants, (int) $actor['id'], $memberId);
 }
 
 function update_user(array $actor, string $publicId, array $input): void
@@ -170,10 +190,12 @@ function update_user(array $actor, string $publicId, array $input): void
     [$name, $login] = clean_user_fields($input, $errors);
     $isSelf = $publicId === $actor['public_id'];
     // Nobody changes their own access; the form does not offer it and this ignores nothing silently.
-    if ($isSelf && (isset($input['roles']) || isset($input['status']))) {
-        throw new AppError(403, 'FORBIDDEN', 'You cannot change your own roles or status. Ask another administrator.');
+    if ($isSelf && (isset($input['roles']) || isset($input['status']) || isset($input['member']))) {
+        throw new AppError(403, 'FORBIDDEN', 'You cannot change your own roles, status or member link. Ask another administrator.');
     }
     $grants = $isSelf ? null : clean_role_grants($input, $errors);
+    $setMember = !$isSelf && array_key_exists('member', $input);
+    $memberId = $setMember ? clean_member_link($input, $errors) : null;
     $status = $isSelf ? 'active' : ($input['status'] ?? '');
     if (!in_array($status, ['active', 'disabled'], true)) {
         $errors['status'] = 'Choose active or disabled.';
@@ -182,10 +204,10 @@ function update_user(array $actor, string $publicId, array $input): void
         throw new ValidationError($errors);
     }
     try {
-        transaction(function () use ($actor, $publicId, $version, $name, $login, $status, $grants) {
+        transaction(function () use ($actor, $publicId, $version, $name, $login, $status, $grants, $setMember, $memberId) {
             // One lock for all access changes, so two administrators cannot remove each other at once.
             q("SELECT id FROM roles WHERE code = 'system_admin' FOR UPDATE");
-            $old = row('SELECT id, name, login_identifier, status, row_version FROM users WHERE public_id = ? FOR UPDATE', [$publicId]);
+            $old = row('SELECT id, member_id, name, login_identifier, status, row_version FROM users WHERE public_id = ? FOR UPDATE', [$publicId]);
             if (!$old) {
                 throw new AppError(404, 'NOT_FOUND', 'This account does not exist.');
             }
@@ -203,6 +225,10 @@ function update_user(array $actor, string $publicId, array $input): void
             if ($old['status'] !== $status) {
                 $details['status'] = ['from' => $old['status'], 'to' => $status];
             }
+            $memberId = $setMember ? $memberId : $old['member_id'];
+            if ($memberId !== $old['member_id']) {
+                $details['fields_changed'][] = 'member link';
+            }
             if ($grants !== null && $grants !== $before) {
                 $details['roles'] = ['from' => $before, 'to' => $grants];
                 save_role_grants($id, $grants, (int) $actor['id']);
@@ -211,8 +237,8 @@ function update_user(array $actor, string $publicId, array $input): void
                 return;
             }
             $signOut = $status === 'disabled' && $old['status'] === 'active';
-            q('UPDATE users SET name = ?, login_identifier = ?, status = ?, auth_version = auth_version + ?, row_version = row_version + 1 WHERE id = ?',
-                [$name, $login, $status, $signOut ? 1 : 0, $id]);
+            q('UPDATE users SET member_id = ?, name = ?, login_identifier = ?, status = ?, auth_version = auth_version + ?, row_version = row_version + 1 WHERE id = ?',
+                [$memberId, $name, $login, $status, $signOut ? 1 : 0, $id]);
             if ($signOut) {
                 revoke_user_tokens($id);
             }
@@ -225,7 +251,7 @@ function update_user(array $actor, string $publicId, array $input): void
         });
     } catch (PDOException $e) {
         if (is_duplicate_key($e)) {
-            throw new ValidationError(['login_identifier' => 'Another account already uses this sign-in name.']);
+            throw duplicate_user_error($e);
         }
         throw $e;
     }

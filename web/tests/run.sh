@@ -1,16 +1,12 @@
 #!/bin/sh
-# Runs the three suites side by side, each in its own database, and fails if any fails.
-# Needs ugg_unit_test, ugg_integration_test and ugg_http_test, and UGG_TEST_DB_PASSWORD (see docs/testing.md).
+# Runs every test file, a few at a time, each in its own database, and fails if any fails.
+# Needs a database account allowed to create databases named ugg_..._test (see docs/testing.md).
 cd "$(dirname "$0")/../.." || exit 1
 out=$(mktemp -d)
-for suite in unit integration http; do
-  (UGG_TEST_DB="ugg_${suite}_test" vendor/bin/phpunit --do-not-cache-result --testsuite "$(echo "$suite" | sed 's/^./\U&/')" > "$out/$suite.log" 2>&1; echo $? > "$out/$suite.exit") &
-done
-wait
-failed=0
-for suite in unit integration http; do
-  echo "== $suite"; tail -n +6 "$out/$suite.log"
-  [ "$(cat "$out/$suite.exit")" = 0 ] || failed=1
-done
+export out
+find web/tests -name '*Test.php' | xargs -P "$(nproc)" -I{} sh -c '
+  name=$(basename {} .php | tr A-Z a-z)
+  UGG_TEST_DB="ugg_${name}_test" vendor/bin/phpunit --do-not-cache-result {} > "$out/$name.log" 2>&1 || touch "$out/failed"'
+for log in "$out"/*.log; do echo "== $(basename "$log" .log)"; tail -n +6 "$log"; done
+if [ -e "$out/failed" ]; then rm -r "$out"; exit 1; fi
 rm -r "$out"
-exit $failed

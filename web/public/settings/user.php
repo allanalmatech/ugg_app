@@ -52,15 +52,12 @@ if (isset($_SESSION['issued_password'])) {
 }
 $fields = $error?->fields ?? [];
 $lock = $manage ? [] : ['disabled' => true];
-page_start($actor, $user ? $user['name'] : 'Add account', 'settings', 'users');
+page_start($actor, $user ? $user['name'] : 'Add account', 'settings', 'users', ['back' => ['Sign-in accounts', '/settings/users.php'], 'status' => $user ? ($user['status'] === 'active' ? badge('Active', 'good') : badge('Disabled', 'bad')) : '']);
 error_summary($error);
+if ($issued !== null) {
+    echo notice('success', '<p><strong>Temporary password:</strong> <code class="secret">' . e($issued) . '</code></p><p>Give it to ' . e($user['name']) . ' privately. It is shown only once, works for ' . TEMP_PASSWORD_DAYS . ' days, and must be changed at first sign-in.</p>');
+}
 ?>
-<?php if ($issued !== null): ?>
-<div class="notice notice-success" role="status">
-  <p><strong>Temporary password:</strong> <code class="secret"><?= e($issued) ?></code></p>
-  <p>Give it to <?= e($user['name']) ?> privately. It is shown only once, works for <?= TEMP_PASSWORD_DAYS ?> days, and must be changed at first sign-in.</p>
-</div>
-<?php endif ?>
 <section class="card">
   <form method="post">
     <?= csrf_field() ?>
@@ -85,6 +82,8 @@ error_summary($error);
       </div>
       <?php endforeach ?>
     </fieldset>
+    <div class="field"><label for="f-member">Group member <span class="optional">(if this person is one)</span></label><p class="hint">Lets them see their own contributions, fines and statement.</p>
+      <select id="f-member" name="member"<?= $lockAccess ?>><option value=""></option><?php $linked = is_string($_POST['member'] ?? null) ? $_POST['member'] : (reference_label('member', $user['member_id'] ?? null)['id'] ?? ''); foreach (array_column(rows('SELECT public_id, CONCAT(full_name, \' (\', member_code, \')\') AS label FROM members ORDER BY full_name'), 'label', 'public_id') as $mid => $label): ?><option value="<?= e($mid) ?>"<?= $mid === $linked ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach ?></select><?= field_error('member', $fields) ?></div>
     <?php if ($user): ?>
     <div class="field"><label for="f-status">Status</label>
       <select id="f-status" name="status"<?= $lockAccess ?>>
@@ -92,14 +91,12 @@ error_summary($error);
         <option value="disabled"<?= $values['status'] === 'disabled' ? ' selected' : '' ?>>Disabled (cannot sign in, history is kept)</option>
       </select><?= field_error('status', $fields) ?></div>
     <?php endif ?>
-    <?php if ($manage): ?><button class="button"><?= $user ? 'Save account' : 'Create account' ?></button><?php endif ?>
+    <?php if ($manage): ?><div class="form-actions"><?= button($user ? 'Save account' : 'Create account', '', 'check') ?></div><?php endif ?>
   </form>
 </section>
-<?php if ($user && $manage && !$isSelf && $user['status'] === 'active'): ?>
-<section class="card">
-  <h2>Reset password</h2>
-  <p>This signs <?= e($user['name']) ?> out everywhere and issues a new temporary password.</p>
-  <form method="post" data-confirm="Press again to reset"><?= csrf_field() ?><input type="hidden" name="action" value="reset"><button class="button button-danger">Reset password</button></form>
-</section>
-<?php endif ?>
-<?php page_end($actor, 'settings');
+<?php
+if ($user && $manage && !$isSelf && $user['status'] === 'active') {
+    $about = 'This signs ' . $user['name'] . ' out everywhere and issues a new temporary password.';
+    echo card('Reset password', '<p>' . e($about) . '</p><form method="post" class="steps"' . attributes(confirm_attributes('Reset the password?', $about, 'Reset password', true)) . '>' . csrf_field() . '<input type="hidden" name="action" value="reset">' . button('Reset password', 'danger', 'key-round') . '</form>');
+}
+page_end($actor, 'settings');

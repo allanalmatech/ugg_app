@@ -23,28 +23,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code($e->status);
     }
 }
-page_start($actor, $editing ? 'Change role: ' . $editing['name'] : 'Roles', 'settings', 'roles');
+$manage = can($actor, 'roles.manage');
+page_start($actor, $editing ? 'Change role: ' . $editing['name'] : 'Roles', 'settings', 'roles', $editing ? ['back' => ['Roles', '/settings/roles.php']]
+    : ['intro' => 'Nobody may approve financial records they prepared, whatever their roles. That rule cannot be switched off here.' . ($manage ? ' Select a role to change it.' : '')]);
 error_summary($error);
 ?>
 <?php if ($editing): ?>
 <section class="card">
   <form method="post">
     <?= csrf_field() ?><input type="hidden" name="row_version" value="<?= e($editing['row_version']) ?>">
-    <fieldset><legend>This role may</legend>
+    <fieldset class="check-grid"><legend>This role may</legend>
     <?php foreach ($matrix['permissions'] as $permission): ?>
       <label class="check"><input type="checkbox" name="permissions[]" value="<?= e($permission['code']) ?>"<?= isset($held[$code][$permission['code']]) ? ' checked' : '' ?>> <span><?= e($permission['description']) ?></span></label>
     <?php endforeach ?></fieldset>
-    <button class="button">Save role</button> <a class="button button-quiet" href="/settings/roles.php">Cancel</a>
+    <div class="form-actions"><?= button('Save role', '', 'check') . link_button('Cancel', '/settings/roles.php', 'quiet') ?></div>
   </form>
 </section>
-<?php else: ?>
-<p>Nobody may approve financial records they prepared, whatever their roles. That rule arrives with the financial records and cannot be switched off here.</p>
-<section class="card"><div class="table-wrap"><table class="matrix">
-  <thead><tr><th scope="col">Permission</th><?php foreach ($matrix['roles'] as $role): ?><th scope="col"><?php if (!$role['is_protected'] && can($actor, 'roles.manage')): ?><a href="?role=<?= e($role['code']) ?>" aria-label="Change <?= e($role['name']) ?>"><?= e($role['name']) ?></a><?php else: ?><?= e($role['name']) ?><?php endif ?></th><?php endforeach ?></tr></thead>
-  <tbody><?php foreach ($matrix['permissions'] as $permission): ?>
-    <tr><th scope="row"><?= e($permission['description']) ?></th><?php foreach ($matrix['roles'] as $role): ?><td><?= isset($held[$role['code']][$permission['code']]) ? '<span class="yes">Yes</span>' : '<span class="muted">No</span>' ?></td><?php endforeach ?></tr>
-  <?php endforeach ?></tbody></table></div>
-  <?php if (can($actor, 'roles.manage')): ?><p class="muted">Select a role name to change it.</p><?php endif ?>
-</section>
-<?php endif ?>
-<?php page_end($actor, 'settings');
+<?php else:
+    $changeable = array_filter($matrix['roles'], fn ($r) => !$r['is_protected'] && $manage);
+    if ($changeable) {
+        echo '<div class="steps narrow-only">' . implode('', array_map(fn ($r) => link_button($r['name'], '?role=' . rawurlencode($r['code']), 'quiet', 'pencil'), $changeable)) . '</div>';
+    }
+    $columns = array_map(fn ($r) => [$r['name'], '', isset($changeable) && in_array($r, $changeable, true) ? '?role=' . rawurlencode($r['code']) : ''], $matrix['roles']);
+    $rows = array_map(fn ($p) => [e($p['description']), ...array_map(fn ($r) => isset($held[$r['code']][$p['code']]) ? '<span class="yes">' . icon('check') . 'Yes</span>' : '<span class="muted">No</span>', $matrix['roles'])], $matrix['permissions']);
+    echo card('', data_table(['Permission', ...$columns], $rows, ['class' => 'matrix', 'caption' => 'What each role may do']), '', 'card-table');
+endif;
+page_end($actor, 'settings');
