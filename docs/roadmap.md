@@ -25,6 +25,7 @@ Source: `SPECIFICATION.md`, Sections 14 to 18. "Built" means tested end to end a
 | Mobile | `mobile/test`, and `mobile/test_live` against a real server. **Camera and Keystore have not been tried on a phone** |
 | Approval, concurrency | `FinanceTest`, `RecordsWebTest`, `AccountsTest` |
 | Reports | `ReportsTest` |
+| Website layout, keyboard, contrast | `ComponentsTest`, `InterfaceTest`, and `web/tests/browser/check.cjs` in Chromium. **Not yet tried on a real phone, in Safari or Firefox** |
 | Backup restoration | `BackupTest`, and by hand on a clean install |
 | Performance | By hand: 20,000 receipts and journal entries, 2,000 members, 5,000 documents. Lists under 0.05 s, reports under 0.2 s. Twelve photographed pages (35 MB) uploaded in 0.4 s and read in the background in 34 s |
 

@@ -2,6 +2,10 @@
 
 Your first password is temporary. You choose your own at the first sign-in.
 
+## Finding your way
+
+The menu shows only what your role may use. On a computer it is on the left, on a tablet it is a narrow column, and on a phone it is at the bottom, with everything else under **Menu**. Your password, sessions and Sign out are under your initials at the top right.
+
 ## The steps of a record
 
 **Draft**, then **Submitted**, then **Approved**. The person who prepared a record cannot approve it. If it is sent back, the reason is shown; correct it and submit again. An approved money record is never edited: ask for a **Reverse**, then enter the right one.

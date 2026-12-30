@@ -1,6 +1,6 @@
 # Administrator guide
 
-**Add someone.** Settings, Accounts, Add account. Give them the temporary password privately; it is shown once and lasts 7 days.
+**Add someone.** Settings, Sign-in accounts, Add account. Give them the temporary password privately; it is shown once and lasts 7 days.
 
 **Forgotten password.** Open the account and use Reset password. This signs the person out everywhere.
 

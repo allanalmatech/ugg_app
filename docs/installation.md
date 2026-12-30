@@ -10,7 +10,13 @@ apt install apache2 php8.3-fpm php8.3-cli php8.3-mysql php8.3-mbstring php8.3-in
 a2enmod ssl proxy_fcgi setenvif headers
 ```
 
-Put the code in `/srv/ugg`. The running system needs no Composer packages; Composer is only for tests.
+Put the code in `/srv/ugg`. Then install the two packages that make PDF and Word files:
+
+```sh
+composer install --no-dev --optimize-autoloader
+```
+
+The rest of the system works without them. PHP 8.3 is what the tests run on. The website's pages and downloads were also checked on PHP 8.6.
 
 ## 2. Database
 
@@ -57,12 +63,12 @@ Behind a reverse proxy, list its address in `TRUSTED_PROXIES` and enable Apache'
 - `/.env` must return 403 and `/app/bootstrap.php` 404.
 - Make a backup and restore it (see `backup-restore.md`).
 - Settings, System status should then show no warning.
-- Under Accounts, add the suggested accounts. They are drafts until the Chairman approves them.
+- Under Bank and accounts, All accounts, add the suggested accounts. They are drafts until the Chairman approves them.
 
 ## Upgrades
 
 1. Make a backup: `php web/cli/backup.php` as `www-data`. From version 0.1.0, which has none, use `mysqldump --single-transaction --triggers ugg` and copy `.env` and `web/storage`.
-2. Replace the code, keeping `.env` and `web/storage`. From 0.1.0, also install the new packages, the PHP and cron files, and add the new settings shown in `.env.example`.
+2. Replace the code, keeping `.env` and `web/storage`. Run `composer install --no-dev --optimize-autoloader`. From 0.1.0, also install the new system packages (section 1), the PHP and cron files, and add the new settings shown in `.env.example`.
 3. Run `migrate.php --status`, then `migrate.php --backup-done`.
 
 MySQL cannot undo table changes. If a migration stops part-way, the system refuses to continue: restore the backup and the previous code.

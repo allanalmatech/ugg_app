@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-rc2, 30 December 2026
+
+The website has a new design on every page. Permissions, sign-in, audit history, business rules and the API are unchanged. There are no new migrations since rc1.
+
+- One menu for each role, in groups, drawn for phone, tablet and desktop. The current place is always marked.
+- One set of components, colours, type (Figtree) and icons (Lucide). Tables become cards in narrow spaces. See `docs/design-system.md`.
+- Decisions that cannot be undone ask in a dialog first. A form cannot be sent twice by a double press.
+- Clearer names: "Bank and accounts" (was Accounts), "All accounts", "Money held" (was Position), "Owed by members" (was Obligations), "Sign-in accounts" and "Group details" in Settings.
+- The security policy now allows fonts from our own server. Nothing else in it changed.
+- Fixed for the newest PHP versions: some account pages and all Word reports failed with an error.
+- Corrected in the installation guide: PDF and Word reports need `composer install --no-dev`.
+
 ## 1.0.0-rc1, 29 December 2026
 
 Everything in Section 14 of the specification except the steps that need the group itself (see `docs/roadmap.md`).
