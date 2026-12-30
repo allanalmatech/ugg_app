@@ -6,24 +6,17 @@ record_page('member', function (array $actor, array $record): void {
     $id = (int) $record['id'];
     $now = member_on($id, today());
     $history = member_history($id);
-    echo '<section class="card"><h2>Membership</h2><p>' . badge(['prospective' => 'Not a member', 'active' => 'Active', 'former' => 'Former'][$now['member_status']], $now['member_status'] === 'active' ? 'good' : 'neutral') . ' ' . e($now['shares']) . ' share' . ($now['shares'] === 1 ? '' : 's') . ' today</p>';
-    if ($history) {
-        echo '<ul class="activity">';
-        foreach ($history as $h) {
-            echo '<li><span>' . e(['admit' => 'Admitted', 'leave' => 'Left', 'shares' => 'Shares changed'][$h['change_type']]) . ($h['change_type'] === 'leave' ? '' : ', ' . e($h['shares']) . ' share(s)') . '. ' . e($h['reason']) . '</span><span class="muted">' . e(show_date($h['effective_date'])) . '</span></li>';
-        }
-        echo '</ul>';
-    }
-    if (can($actor, 'members.prepare')) {
-        echo '<a class="button button-quiet" href="/members/change.php?member=' . e($record['public_id']) . '">Prepare a membership change</a>';
-    }
-    echo '</section>';
+    $state = badge(['prospective' => 'Not a member', 'active' => 'Active', 'former' => 'Former'][$now['member_status']], $now['member_status'] === 'active' ? 'good' : 'neutral');
+    echo '<div class="columns">' . card('Membership', '<p>' . e($now['shares']) . ' share' . ($now['shares'] === 1 ? '' : 's') . ' today</p>'
+        . ($history ? row_list(array_map(fn ($h) => [e(['admit' => 'Admitted', 'leave' => 'Left', 'shares' => 'Shares changed'][$h['change_type']] . ($h['change_type'] === 'leave' ? '' : ', ' . $h['shares'] . ' share(s)') . '. ' . $h['reason']), e(show_date($h['effective_date']))], $history)) : '')
+        . (can($actor, 'members.prepare') ? '<div class="steps">' . link_button('Prepare a membership change', '/members/change.php?member=' . rawurlencode($record['public_id']), 'quiet', 'plus') . '</div>' : ''), $state);
     if (can($actor, 'finance.view') || ($id === $actor['member_id'] && can($actor, 'own.view'))) {
         $s = member_statement($actor, $record['public_id']);
-        echo '<section class="card"><h2>Money</h2><dl class="details">';
+        $totals = [];
         foreach (['assessed' => 'Assessed', 'waived' => 'Waived', 'applied' => 'Paid', 'outstanding' => 'Outstanding', 'credit' => 'Credit not yet applied', 'waiting_for_approval' => 'Received, waiting for approval'] as $k => $label) {
-            echo "<dt>$label</dt><dd>{$s['currency']} " . e(show_money($s['totals'][$k])) . '</dd>';
+            $totals[$label] = '<span class="amount">' . e($s['currency'] . ' ' . show_money($s['totals'][$k])) . '</span>';
         }
-        echo '</dl><a class="button button-quiet" href="/reports/view.php?report=member_statement&amp;member=' . e($record['public_id']) . '&amp;from=2025-03-01">Open the full statement</a></section>';
+        echo card('Money', details_list($totals) . '<div class="steps">' . link_button('Open the full statement', '/reports/view.php?' . http_build_query(['report' => 'member_statement', 'member' => $record['public_id'], 'from' => '2025-03-01']), 'quiet', 'file-text') . '</div>');
     }
+    echo '</div>';
 });

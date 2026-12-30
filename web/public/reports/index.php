@@ -7,10 +7,10 @@ $reports = reports_for($actor);
 if (!$reports) {
     throw new AppError(403, 'FORBIDDEN', 'Your role does not allow this.');
 }
-page_start($actor, 'Reports', 'reports', 'reports');
-echo '<div class="cards">';
+page_start($actor, 'Reports', 'reports', 'reports', ['intro' => 'Open a report to choose its dates, then read it here or save it as PDF, CSV or Word.']);
+echo '<ul class="link-cards">';
 foreach ($reports as $key => [$title, , , $about]) {
-    echo '<section class="card"><h2><a href="/reports/view.php?report=' . e($key) . '">' . e($title) . '</a></h2><p class="muted">' . e($about) . '</p></section>';
+    echo '<li><a class="link-card" href="/reports/view.php?report=' . e($key) . '"><strong>' . e($title) . icon('chevron-right') . '</strong><span>' . e($about) . '</span></a></li>';
 }
-echo '</div>';
+echo '</ul>';
 page_end($actor, 'reports');

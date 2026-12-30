@@ -9,6 +9,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 record_list_page('account', function (array $actor): void {
     if (can($actor, 'finance.prepare') && !scalar('SELECT 1 FROM accounts LIMIT 1')) {
-        echo '<section class="card"><p>There are no accounts yet. You can start from a suggested list of seven. They are drafts, and the executive should agree on them.</p><form method="post">' . csrf_field() . '<button class="button">Add the suggested accounts</button></form></section>';
+        echo card('Start from the suggested list', '<p>There are no accounts yet. You can start from a suggested list of seven. They are drafts, and the executive should agree on them.</p><form method="post" class="steps">' . csrf_field() . button('Add the suggested accounts', '', 'plus') . '</form>', '', 'card-attention');
     }
 });

@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $fields = $error?->fields ?? [];
 $lock = can($actor, 'settings.manage') ? [] : ['disabled' => true];
-page_start($actor, 'Group settings', 'settings', 'group');
+page_start($actor, 'Group details', 'settings', 'group', ['intro' => 'Contribution rates, membership fees and fines are not set here. They are kept as dated policies under Meetings, Policies.']);
 error_summary($error);
 ?>
 <section class="card">
@@ -35,8 +35,7 @@ error_summary($error);
     <?= field('currency', 'Currency', $values['currency'], $fields, ['maxlength' => 3, 'required' => true] + $lock) ?>
     </div>
     <datalist id="zones"><?php foreach (DateTimeZone::listIdentifiers(DateTimeZone::AFRICA) as $zone): ?><option value="<?= e($zone) ?>"><?php endforeach ?></datalist>
-    <?php if (!$lock): ?><button class="button">Save settings</button><?php endif ?>
+    <?php if (!$lock): ?><div class="form-actions"><?= button('Save settings', '', 'check') ?></div><?php endif ?>
   </form>
-  <p class="muted">Contribution rates, membership fees and fines are not set here. They will be kept as dated policies linked to the resolution that approved them.</p>
 </section>
 <?php page_end($actor, 'settings');

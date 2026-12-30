@@ -6,13 +6,9 @@ record_page('meeting', function (array $actor, array $record): void {
     if (!can($actor, 'governance.view')) {
         return;
     }
-    $id = e($record['public_id']);
+    $id = rawurlencode($record['public_id']);
     if ($record['state'] === 'held') {
-        echo '<section class="card"><h2>Is everything recorded?</h2><ul class="plain-list checklist">';
-        foreach (meeting_checklist($record) as $c) {
-            echo '<li>' . badge($c['done'] ? 'Done' : 'Open', $c['done'] ? 'good' : 'warn') . ' <strong>' . e($c['label']) . '</strong> <span class="muted">' . e($c['detail']) . '</span></li>';
-        }
-        echo '</ul></section>';
+        echo card('Is everything recorded?', checklist(meeting_checklist($record)));
     }
     $links = [];
     if (can($actor, 'governance.prepare')) {
@@ -21,13 +17,14 @@ record_page('meeting', function (array $actor, array $record): void {
     if (can($actor, 'finance.prepare')) {
         $links += ["/cash-rounds/round.php?meeting=$id" => 'Record the cash round', "/treasury/assessment.php?from_meeting=$id" => 'Prepare treasury obligations', "/treasury/expense.php?meeting=$id" => 'Add an expense'];
     }
-    echo '<section class="card"><h2>Records of this meeting</h2><ul class="plain-list">';
+    $rows = [];
     foreach (['minutes', 'resolution', 'action', 'cash_round', 'assessment', 'receipt', 'expense'] as $type) {
         if (can_open_type($actor, $type)) {
             foreach (list_records($actor, $type, ['meeting_id' => $record['public_id']], 1, 50)['items'] as $r) {
-                echo '<li><a href="' . e(record_url($type, $r['public_id'])) . '">' . e(record_type($type)['label'] . ': ' . record_title($type, $r)) . '</a> ' . (isset($r['status']) ? status_badge($r['status']) : '') . '</li>';
+                $rows[] = [e(record_type($type)['label']) . ': <a href="' . e(record_url($type, $r['public_id'])) . '">' . e(record_title($type, $r)) . '</a>', isset($r['status']) ? status_badge($r['status']) : ''];
             }
         }
     }
-    echo '</ul><p>' . implode(' ', array_map(fn ($url, $label) => "<a class=\"button button-quiet\" href=\"$url\">$label</a>", array_keys($links), $links)) . '</p></section>';
+    echo card('Records of this meeting', ($rows ? row_list($rows) : '<p class="muted">None yet.</p>')
+        . ($links ? '<div class="steps">' . implode('', array_map(fn ($url, $label) => link_button($label, $url, 'quiet', 'plus'), array_keys($links), $links)) . '</div>' : ''));
 });

@@ -7,33 +7,34 @@ record_page('import_batch', function (array $actor, array $record, array $action
     $rows = rows('SELECT * FROM import_rows WHERE batch_id = ? ORDER BY source_row', [$record['id']]);
     if (!$rows) {
         if ($actions['edit']) {
-            echo '<section class="card"><h2>Add the rows</h2><p>Type the source into a spreadsheet with these columns and save it as CSV. Nothing is recorded until every row is checked and another officer approves.</p><dl class="details">';
+            $columns = [];
             foreach (IMPORT_COLUMNS[$kind] + ['page' => 'Page of the source', 'estimated' => 'yes when the figure is an estimate'] as $column => $meaning) {
-                echo '<dt><code>' . e($column) . '</code></dt><dd>' . e($meaning) . '</dd>';
+                $columns[$column] = e($meaning);
             }
-            echo '</dl><form method="post" enctype="multipart/form-data" class="filters">' . csrf_field() . '<div class="field"><label for="csv">CSV file</label><input id="csv" type="file" name="csv" accept=".csv,text/csv" required></div><button class="button" name="action" value="rows">Read the file</button></form></section>';
+            echo card('Add the rows', '<p>Type the source into a spreadsheet with these columns and save it as CSV. Nothing is recorded until every row is checked and another officer approves.</p>' . details_list($columns)
+                . '<form method="post" enctype="multipart/form-data" class="inline-form">' . csrf_field() . '<div class="field"><label for="csv">CSV file</label><input id="csv" type="file" name="csv" accept=".csv,text/csv" required></div>' . button('Read the file', '', 'upload', ['name' => 'action', 'value' => 'rows']) . '</form>');
         }
         return;
     }
     $states = array_count_values(array_column($rows, 'row_state'));
-    echo '<section class="card"><h2>Rows</h2><p>' . ($states['verified'] ?? 0) . ' checked, ' . ($states['needs_review'] ?? 0) . ' to check, ' . ($states['excluded'] ?? 0) . ' left out</p></section>';
+    echo '<div class="stats">' . stat_card('Checked', (string) ($states['verified'] ?? 0), '', 'circle-check') . stat_card('To check', (string) ($states['needs_review'] ?? 0), '', 'clock') . stat_card('Left out', (string) ($states['excluded'] ?? 0), '', 'x') . '</div>';
     foreach ($rows as $row) {
         $data = json_decode($row['reviewed_data'], true);
         $raw = json_decode($row['raw_data'], true);
         $problems = json_decode($row['problems'], true);
-        echo '<section class="card" id="row-' . e($row['source_row']) . '"><h2>Row ' . e($row['source_row']) . ' ' . badge(['needs_review' => 'To check', 'verified' => 'Checked', 'excluded' => 'Left out'][$row['row_state']], ['needs_review' => 'warn', 'verified' => 'good', 'excluded' => 'neutral'][$row['row_state']]) . '</h2>'
-            . ($problems ? '<p class="field-error">' . e(implode(' ', $problems)) . '</p>' : '');
+        $html = $problems ? '<p class="field-error">' . e(implode(' ', $problems)) . '</p>' : '';
         if ($actions['edit']) {
-            echo '<form method="post">' . csrf_field() . '<input type="hidden" name="row" value="' . e($row['source_row']) . '"><div class="form-grid">';
+            $html .= '<form method="post">' . csrf_field() . '<input type="hidden" name="row" value="' . e($row['source_row']) . '"><div class="form-grid">';
             foreach ($data as $column => $value) {
                 $fid = "r{$row['source_row']}-$column";
-                echo '<div class="field"><label for="' . e($fid) . '">' . e($column) . '</label><input id="' . e($fid) . '" name="data[' . e($column) . ']" value="' . e($value) . '">' . ($raw[$column] !== $value ? '<p class="hint">Source: ' . e($raw[$column] === '' ? 'empty' : $raw[$column]) . '</p>' : '') . '</div>';
+                $html .= '<div class="field"><label for="' . e($fid) . '">' . e(ucfirst(str_replace('_', ' ', $column))) . '</label><input id="' . e($fid) . '" name="data[' . e($column) . ']" value="' . e($value) . '">' . ($raw[$column] !== $value ? '<p class="hint">Source: ' . e($raw[$column] === '' ? 'empty' : $raw[$column]) . '</p>' : '') . '</div>';
             }
-            echo '</div><button class="button" name="action" value="verified">Agrees with the source</button> <button class="button button-quiet" name="action" value="excluded">Leave out</button></form>';
+            $html .= '</div><div class="form-actions">' . button('Agrees with the source', '', 'check', ['name' => 'action', 'value' => 'verified']) . button('Leave out', 'quiet', 'x', ['name' => 'action', 'value' => 'excluded']) . '</div></form>';
         } else {
-            echo '<p>' . e(implode(', ', array_map(fn ($k, $v) => "$k: $v", array_keys(array_filter($data, 'strlen')), array_filter($data, 'strlen')))) . '</p>' . ($row['result_public_id'] ? '<a href="' . e(record_url(IMPORT_RECORD[$kind], $row['result_public_id'])) . '">Open the record</a>' : '');
+            $filled = array_filter($data, 'strlen');
+            $html .= '<p>' . e(implode(', ', array_map(fn ($k, $v) => "$k: $v", array_keys($filled), $filled))) . '</p>' . ($row['result_public_id'] ? '<a href="' . e(record_url(IMPORT_RECORD[$kind], $row['result_public_id'])) . '">Open the record</a>' : '');
         }
-        echo '</section>';
+        echo card('Row ' . $row['source_row'], $html, badge(['needs_review' => 'To check', 'verified' => 'Checked', 'excluded' => 'Left out'][$row['row_state']], ['needs_review' => 'warn', 'verified' => 'good', 'excluded' => 'neutral'][$row['row_state']]));
     }
 }, function (array $actor, array $record, string $action): ?string {
     if ($action === 'rows') {

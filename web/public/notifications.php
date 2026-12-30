@@ -8,8 +8,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('/notifications.php');
 }
 $items = list_notifications($actor);
-page_start($actor, 'Notices', 'notices');
-?>
-<?php if (unread_count($actor)): ?><form method="post"><?= csrf_field() ?><button class="button button-quiet">Mark all as read</button></form><br><?php endif ?>
-<section class="card"><?php if (!$items): ?><p>No notices.</p><?php else: ?><ul class="activity"><?php foreach ($items as $n): ?><li><span><?= $n['read'] ? '' : badge('New', 'warn') . ' ' ?><a href="<?= e(record_url($n['record_type'], $n['record_id'])) ?>"><?= e($n['message']) ?></a></span><span class="muted"><?= e(local_time(str_replace(['T', 'Z'], [' ', ''], $n['created_at']))) ?></span></li><?php endforeach ?></ul><?php endif ?></section>
-<?php page_end($actor, 'notices');
+page_start($actor, 'Notices', 'notices', '', ['actions' => unread_count($actor) ? '<form method="post">' . csrf_field() . button('Mark all as read', 'quiet', 'check') . '</form>' : '']);
+echo card('', $items ? row_list(array_map(fn ($n) => [($n['read'] ? '' : badge('New', 'warn') . ' ') . '<a href="' . e(record_url($n['record_type'], $n['record_id'])) . '">' . e($n['message']) . '</a>', e(local_time(str_replace(['T', 'Z'], [' ', ''], $n['created_at'])))], $items))
+    : empty_state('No notices', 'You are told here when a record needs you.', '', 'bell'));
+page_end($actor, 'notices');

@@ -16,18 +16,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $fields = $error?->fields ?? [];
-page_start($actor, $actor['must_change_password'] ? 'Choose your password' : 'Change password', 'account');
+page_start($actor, $actor['must_change_password'] ? 'Choose your password' : 'Change password', 'account', '', $actor['must_change_password'] ? ['intro' => 'You signed in with a temporary password. Choose your own to continue.'] : ['back' => ['My account', '/account/index.php']]);
 error_summary($error);
 ?>
 <section class="card narrow">
-  <?php if ($actor['must_change_password']): ?><p>You signed in with a temporary password. Choose your own to continue.</p><?php endif ?>
   <form method="post">
     <?= csrf_field() ?>
     <input type="text" name="username" value="<?= e($actor['login_identifier']) ?>" autocomplete="username" hidden>
     <?= field('current_password', $actor['must_change_password'] ? 'Temporary password' : 'Current password', '', $fields, ['type' => 'password', 'required' => true, 'autocomplete' => 'current-password']) ?>
     <?= field('new_password', 'New password', '', $fields, ['type' => 'password', 'required' => true, 'autocomplete' => 'new-password', 'minlength' => 12], 'At least 12 characters. A few unrelated words work well.') ?>
     <?= field('confirm_password', 'New password again', '', $fields, ['type' => 'password', 'required' => true, 'autocomplete' => 'new-password']) ?>
-    <button class="button">Save password</button>
+    <?= button('Save password', '', 'check') ?>
   </form>
 </section>
 <?php page_end($actor, 'account');

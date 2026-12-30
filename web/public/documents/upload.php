@@ -22,14 +22,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $errors = $error->fields ?? [];
-page_start($actor, $document ? 'New version of ' . $document['doc_code'] : 'Upload a document', 'documents', 'library');
-if ($error) {
-    echo '<div class="notice notice-error" role="alert">' . e($error->getMessage() . (isset($errors['files']) && $errors['files'] !== $error->getMessage() ? ' ' . $errors['files'] : '')) . '</div>';
-}
+page_start($actor, $document ? 'New version of ' . $document['doc_code'] : 'Upload a document', 'documents', 'library', ['back' => $document ? [$document['title'], record_url('document', $document['public_id'])] : ['Documents', '/documents/index.php'], 'intro' => $document ? 'The earlier version is kept.' : '']);
+error_summary($error, isset($errors['files']) && $errors['files'] !== $error->getMessage() ? [$errors['files']] : []);
 ?>
 <section class="card"><form method="post" enctype="multipart/form-data">
   <?= csrf_field() ?><input type="hidden" name="idempotency_key" value="<?= e(bin2hex(random_bytes(16))) ?>">
-  <div class="field"><label for="files">File, or several photographs of one document in page order</label><p class="hint">PDF, DOCX, JPG, PNG, WEBP or TXT. At most 20 MB each and 100 MB together.</p><input id="files" type="file" name="files[]" multiple required accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,.txt"></div>
-  <?php if ($document): ?><p>The earlier version is kept.</p><?php else: render_fields($actor, document_fields($actor), $values, $errors); endif ?>
-  <button class="button">Upload</button></form></section>
+  <div class="field"><label for="files">File, or several photographs of one document in page order</label><p class="hint" id="files-hint">PDF, DOCX, JPG, PNG, WEBP or TXT. At most 20 MB each and 100 MB together.</p><input id="files" type="file" name="files[]" multiple required aria-describedby="files-hint" accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,.txt"></div>
+  <?php if (!$document) { render_fields($actor, document_fields($actor), $values, $errors); } ?>
+  <div class="form-actions"><?= button('Upload', '', 'upload') ?></div></form></section>
 <?php page_end($actor, 'documents');

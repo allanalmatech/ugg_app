@@ -25,38 +25,35 @@ try {
 } catch (ValidationError $e) {
     $problem = $e->getMessage();
 }
-page_start($actor, $report['title'] ?? $definition[0], 'reports', 'reports');
-echo '<form method="get" class="toolbar no-print"><div class="filters"><input type="hidden" name="report" value="' . e($key) . '">';
+$downloads = '';
+foreach ($report ? ['pdf' => 'PDF', 'csv' => 'CSV', 'docx' => 'Word'] : [] as $f => $label) {
+    $downloads .= '<a class="button button-quiet" href="?' . e(http_build_query(['report' => $key] + $input + ['format' => $f])) . '" aria-label="Save as ' . $label . '">' . icon('download') . '<span>' . $label . '</span></a>';
+}
+page_start($actor, $report['title'] ?? $definition[0], 'reports', 'reports', ['back' => ['Reports', '/reports/index.php'], 'intro' => $report ? "{$report['group']}. {$report['period']}. Amounts in {$report['currency']}." : $definition[3], 'actions' => $downloads]);
+
+$fields = '';
 foreach ($definition[2] as $name) {
-    if ($name === 'member' && !can($actor, 'finance.view')) {
-        continue;
-    }
-    [$label, $type] = ['from' => ['From', 'date'], 'to' => ['Up to', 'date'], 'member' => ['Member', 'ref:member'], 'round' => ['Cash round', 'round']][$name];
     $value = $input[$name] ?? ['from' => substr(today(), 0, 4) . '-01-01', 'to' => today()][$name] ?? '';
-    echo "<div class=\"field\"><label for=\"$name\">$label</label>";
-    if ($type === 'round') {
-        echo '<select id="round" name="round"><option value=""></option>';
-        foreach (list_records($actor, 'cash_round', [], 1, 100)['items'] as $r) {
-            echo '<option value="' . e($r['public_id']) . '"' . ($r['public_id'] === $value ? ' selected' : '') . '>' . e(record_title('cash_round', $r)) . '</option>';
-        }
-        echo '</select>';
-    } else {
-        echo field_input($actor, ['name' => $name, 'type' => $type], $name, $name, $value, false);
+    if ($name === 'member' && can($actor, 'finance.view')) {
+        $fields .= '<div class="field"><label for="member">Member</label>' . field_input($actor, ['name' => 'member', 'type' => 'ref:member'], 'member', 'member', $value, false) . '</div>';
+    } elseif ($name === 'round') {
+        $rounds = array_map(fn ($r) => [$r['public_id'], record_title('cash_round', $r)], list_records($actor, 'cash_round', [], 1, 100)['items']);
+        $fields .= select_field('round', 'Cash round', ['' => ''] + array_column($rounds, 1, 0), $value);
+    } elseif ($name === 'from' || $name === 'to') {
+        $fields .= filter_field($name, $name === 'from' ? 'From' : 'Up to', $value);
     }
-    echo '</div>';
 }
-echo ($definition[2] ? '<button class="button button-quiet">Show</button>' : '') . '</div>';
-if ($report) {
-    echo '<div class="filters">';
-    foreach (['pdf' => 'PDF', 'csv' => 'CSV', 'docx' => 'Word'] as $f => $label) {
-        echo "<button class=\"button button-quiet\" name=\"format\" value=\"$f\">$label</button>";
-    }
-    echo '</div>';
+if ($fields !== '') {
+    echo filter_bar('<input type="hidden" name="report" value="' . e($key) . '">' . $fields, false, '', 'Show');
 }
-echo '</form>';
 if ($problem) {
-    echo '<div class="notice notice-info">' . e($problem) . '</div>';
+    echo notice('info', '<p>' . e($problem) . '</p>');
 } else {
-    echo '<section class="card report"><p>' . e("{$report['group']}. {$report['period']}. Amounts in {$report['currency']}.") . '</p>' . report_tables_html($report) . '<div class="muted">' . implode('<br>', array_map('e', $report['notes'])) . '</div></section>';
+    foreach ($report['sections'] as $s) {
+        $columns = array_map(fn ($c) => [$c['label'] . ($c['type'] === 'money' ? " ({$report['currency']})" : ''), in_array($c['type'], ['money', 'number'], true) ? 'number' : ($c['type'] === 'date' ? 'nowrap' : '')], $s['columns']);
+        $cells = fn (array $row) => array_map(fn ($c, $v) => e(report_cell($v, $c['type'])), $s['columns'], $row);
+        echo card($s['heading'], $s['rows'] ? data_table($columns, array_map($cells, $s['rows']), ['caption' => $s['heading'], 'total' => $s['totals'] ? $cells($s['totals']) : null]) : '<p class="muted">Nothing recorded for this period.</p>', '', $s['rows'] ? 'card-table report' : 'report');
+    }
+    echo $report['notes'] ? '<div class="muted">' . implode('<br>', array_map('e', $report['notes'])) . '</div>' : '';
 }
 page_end($actor, 'reports');
